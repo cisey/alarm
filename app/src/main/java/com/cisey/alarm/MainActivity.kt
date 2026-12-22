@@ -28,7 +28,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
-        if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
+        configureWindow()
         setContentView(binding.root)
         applyInsets()
         alarm = TestAlarm(this)
@@ -70,7 +70,12 @@ class MainActivity : Activity() {
         }
     }
 
-    @Suppress("DEPRECATION") // Compatibility for API 23–29; modern insets used on API 30+.
+    @Suppress("DEPRECATION") // API 30–34 only: target 35+ already enforces edge-to-edge on Android 15+.
+    private fun configureWindow() {
+        if (Build.VERSION.SDK_INT in 30..34) window.setDecorFitsSystemWindows(false)
+    }
+
+    // Modern insets on API 30+; the legacy window already fits system bars.
     private fun applyInsets() {
         binding.root.setOnApplyWindowInsetsListener { view, insets ->
             if (Build.VERSION.SDK_INT >= 30) {
