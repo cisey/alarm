@@ -35,7 +35,7 @@ tasks.register("exportAuditDependencies") {
     doLast {
         val graphs = listOf(
             configurations.getByName("releaseRuntimeClasspath"),
-            configurations.getByName("releaseUnitTestRuntimeClasspath"),
+            configurations.getByName("debugUnitTestRuntimeClasspath"),
             rootProject.buildscript.configurations.getByName("classpath")
         )
         val coordinates = graphs.flatMap { graph ->

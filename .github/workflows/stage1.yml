@@ -20,7 +20,16 @@ jobs:
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;36.0.0"
       - name: Build signed QA release, lint and local unit tests
-        run: bash gradlew --no-daemon :app:assembleRelease :app:bundleRelease :app:lintRelease :app:testReleaseUnitTest :app:exportAuditDependencies
+        run: bash gradlew --no-daemon :app:assembleRelease :app:bundleRelease :app:lintRelease :app:testDebugUnitTest :app:exportAuditDependencies
+      - name: Confirm unit tests executed
+        run: |
+          python3 - <<'PYTHON'
+          import pathlib, xml.etree.ElementTree as ET
+          reports = list(pathlib.Path("app/build/test-results/testDebugUnitTest").glob("TEST-*.xml"))
+          total = sum(int(ET.parse(p).getroot().get("tests", 0)) for p in reports)
+          print(f"Unit tests executed: {total}")
+          assert total >= 5, "Expected at least five unit tests"
+          PYTHON
       - name: Verify artifacts
         run: bash scripts/verify-build.sh
       - name: Audit resolved Maven dependencies (OSV)
@@ -31,7 +40,7 @@ jobs:
           name: alarm-stage1-qa
           path: |
             qa-output/
-            app/build/test-results/testReleaseUnitTest/
+            app/build/test-results/testDebugUnitTest/
             app/build/reports/lint-results-release.html
           retention-days: 7
           if-no-files-found: error

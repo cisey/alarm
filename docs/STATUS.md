@@ -32,3 +32,4 @@
 - Aşama 1 PR: https://github.com/cisey/alarm/pull/1
 - İlk derleme: 51180527222, SDK aracı yok (Ubuntu 26); düzeltme ubuntu-24.04.
 - İlk başarılı derleme: 51180642553, APK 34895 bayt, AAB 36533 bayt, lint/manifest/imza geçti; yalnız QA debug sertifikası. Sonraki derleme yeni QA protokolünü doğrulayacak.
+- PR CI 51181610883 başarısız: AGP 9 varsayılan olarak sadece test edilen build type (debug) için JVM unit test task'ı oluşturuyor. Bu nedenle testReleaseUnitTest yerine testDebugUnitTest ve debugUnitTestRuntimeClasspath kullanılacak. İlk başarısızlık testlerin çalıştığı anlamına gelmiyor. Raporlardan en az 5 testin gerçekten çalıştığı ayrıca doğrulanacak.
