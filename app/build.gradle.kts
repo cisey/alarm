@@ -22,3 +22,33 @@ android {
         }
     }
 }
+
+dependencies {
+    testImplementation("junit:junit:4.13.2")
+}
+
+// Resolve actual versions, including transitives; tests do not enter the APK.
+tasks.register("exportAuditDependencies") {
+    val output = rootProject.layout.projectDirectory.file("qa-output/dependencies.txt")
+    outputs.file(output)
+    outputs.upToDateWhen { false }
+    doLast {
+        val graphs = listOf(
+            configurations.getByName("releaseRuntimeClasspath"),
+            configurations.getByName("releaseUnitTestRuntimeClasspath"),
+            rootProject.buildscript.configurations.getByName("classpath")
+        )
+        val coordinates = graphs.flatMap { graph ->
+            val result = graph.incoming.resolutionResult
+            val unresolved = result.allDependencies.filterIsInstance<org.gradle.api.artifacts.result.UnresolvedDependencyResult>()
+            check(unresolved.isEmpty()) { "Unresolved dependency graph: ${graph.name}: $unresolved" }
+            result.allComponents.mapNotNull { c ->
+                val id = c.id as? org.gradle.api.artifacts.component.ModuleComponentIdentifier
+                id?.let { "${it.group}:${it.module}:${it.version}" }
+            }
+        }.distinct().sorted()
+        check(coordinates.isNotEmpty()) { "Dependency inventory unexpectedly empty" }
+        output.asFile.parentFile.mkdirs()
+        output.asFile.writeText(coordinates.joinToString("\n", postfix = "\n"))
+    }
+}

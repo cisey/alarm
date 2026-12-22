@@ -1,7 +1,8 @@
 name: Alarm Stage 1 QA
 on:
-  push:
-    branches: [asama-1]
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review]
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,13 +19,19 @@ jobs:
       - name: Install SDK
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;36.0.0"
-      - name: Build signed QA release and lint
-        run: bash gradlew --no-daemon :app:assembleRelease :app:bundleRelease :app:lintRelease
+      - name: Build signed QA release, lint and local unit tests
+        run: bash gradlew --no-daemon :app:assembleRelease :app:bundleRelease :app:lintRelease :app:testReleaseUnitTest :app:exportAuditDependencies
       - name: Verify artifacts
         run: bash scripts/verify-build.sh
+      - name: Audit resolved Maven dependencies (OSV)
+        run: python3 scripts/audit-dependencies.py
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: alarm-stage1-qa
-          path: qa-output/
+          path: |
+            qa-output/
+            app/build/test-results/testReleaseUnitTest/
+            app/build/reports/lint-results-release.html
           retention-days: 7
           if-no-files-found: error

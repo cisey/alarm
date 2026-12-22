@@ -94,8 +94,8 @@ class TestAlarm(private val context: Context) {
 
     fun receive(intent: Intent) {
         val token = intent.data?.lastPathSegment ?: return
-        if (intent.action != ACTION || token != prefs.getString("token", null) ||
-            prefs.getString("state", null) != "pending") return
+        if (intent.action != ACTION || !TestTriggerPolicy.accepts(
+                prefs.getString("token", null), token, prefs.getString("state", null))) return
         val planned = prefs.getLong("planned", 0)
         val fired = System.currentTimeMillis()
         // Consume before notification to prevent duplicate delivery of the same token.

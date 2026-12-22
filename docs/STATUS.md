@@ -23,3 +23,12 @@
 - [Android 17 SDK](https://developer.android.com/about/versions/17/setup-sdk); [AGP 9.4](https://developer.android.com/build/releases/agp-9-4-0-release-notes).
 - [AOSP DeskClock AlarmStateManager](https://android.googlesource.com/platform/packages/apps/DeskClock/+/refs/heads/main/src/com/android/deskclock/alarms/AlarmStateManager.kt): tetik durumu, PendingIntent kimliği, planlama/iptal ayrımı.
 - [Fossify Clock AlarmController](https://github.com/FossifyOrg/Clock/blob/main/app/src/main/kotlin/org/fossify/clock/helpers/AlarmController.kt): alarm kimliğiyle merkezi planlama, iptal ve tekrar durum yönetimi. İki projeden kod veya varlık kopyalanmadı; yalnız mimari örüntüler incelendi.
+
+## PR ve güvenlik protokolü
+- Her aşama ayrı dal ve kendi taslak PR'ında. PR CI tetikler; aynı push ve PR için yinelenen workflow yok. Gerçek cihaz testi ve PM'nin açık onayı olmadan merge veya yayın yok.
+- İlgili JVM birim testleri, lint, küçültülmüş APK/AAB, gerçek bayt boyutları, imza ve paket manifesti kontrol edilir.
+- Ücretsiz OSV API, çözümlenmiş release/test ve Gradle buildscript Maven bağımlılıklarını (geçişliler dahil) kontrol eder. Bulgu veya tarama hatasında CI başarısız olur; rapor saklanır. Bu kontrol Android işletim sistemi ya da tüm kaynak kodu güvenliği için garanti değildir.
+- CodeRabbit kurulmadı; bağımsız incelemeye uygun küçük, açıklanmış değişiklikler ve PR'lar kullanılır. Ücretli hizmet yok.
+- Aşama 1 PR: https://github.com/cisey/alarm/pull/1
+- İlk derleme: 51180527222, SDK aracı yok (Ubuntu 26); düzeltme ubuntu-24.04.
+- İlk başarılı derleme: 51180642553, APK 34895 bayt, AAB 36533 bayt, lint/manifest/imza geçti; yalnız QA debug sertifikası. Sonraki derleme yeni QA protokolünü doğrulayacak.
