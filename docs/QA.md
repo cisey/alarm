@@ -29,4 +29,19 @@ Her denemede cihaz markası/modeli, Android sürümü, planlanan/tetiklenen saat
 - Release ve Lint başarılı; APK 35.064, AAB 36.884 bayt; iki imza/manifest kontrolü geçti.
 - OSV: 118 bağımlılık, 8 bulgu (bkz. STATUS.md). CI genel sonucu başarısız; PR taslak kalır.
 - [Test arşivi](https://github.com/cisey/alarm/actions/runs/51181970698/artifacts/17599197510) — ZIP içinde qa-output/alarm-stage1-qa.apk.
-- Fiziksel telefon testleri: henüz yapılmadı. Genel kullanım veya Aşama 2 için onay yok.
+- Fiziksel telefon testleri: PM, 8 kısa senaryonun 6'sını başarılı olarak bildirdi; 2'si henüz doğrulanmadı. Genel kullanım veya Aşama 2 için onay yok.
+
+## PM cihaz testi — 23 Aralık 2026 (ara sonuç)
+
+| Senaryo (8 maddelik kısa liste) | PM bildirimi |
+|---|---|
+| APK kurulumu ve açılış | Başarılı |
+| Tam alarm izni kapalıyken kurma | Bekliyor |
+| İki iznin açılması | Başarılı |
+| Ekran açıkken 10 saniyelik alarm | Başarılı |
+| Kilit ekranında alarm | Başarılı |
+| Uygulamadan çıktıktan sonra alarm | Başarılı (çıkış yöntemi belirtilmedi) |
+| Süresi dolmadan iptal | Başarılı |
+| Arka arkaya iki kurulumda yalnız sonuncusunun tetiklenmesi | Bekliyor |
+
+PM ekran görüntüsü: tam alarm izni ve bildirim izni açık; test alarmı iptal edildi, iptal düğmesi pasif. Sonuçlar PM beyanıdır; ayrı ayrıntılı senaryolardaki Home/son uygulamalar ve bildirim reddi davranışları ayrıca doğrulanmış sayılmaz. Cihaz modeli ve Android sürümü henüz PM tarafından belirtilmedi. Birleştirme, yayın ve Aşama 2 için onay yok.
