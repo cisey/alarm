@@ -23,3 +23,10 @@ Her denemede cihaz markası/modeli, Android sürümü, planlanan/tetiklenen saat
 - Tekrardan planlama eski bildirimi tetiklememeli.
 - APK/AAB ayrı ayrı 3.000.000 bayttan küçük ve imzalı olmalı; birleştirilmiş APK manifestinde INTERNET olmamalı.
 - PM onayı alınmadan Aşama 2 veya main ile birleştirme yok.
+
+## CI kanıtı — 23 Aralık 2026
+- 5 JVM birim testi: 5 geçti, 0 hata, 0 atlanan. Yalnız token kimliği ve tekrar/iptal koruması; gerçek AlarmManager işleyişi cihazda test edilmeli.
+- Release ve Lint başarılı; APK 35.064, AAB 36.884 bayt; iki imza/manifest kontrolü geçti.
+- OSV: 118 bağımlılık, 8 bulgu (bkz. STATUS.md). CI genel sonucu başarısız; PR taslak kalır.
+- [Test arşivi](https://github.com/cisey/alarm/actions/runs/51181970698/artifacts/17599197510) — ZIP içinde qa-output/alarm-stage1-qa.apk.
+- Fiziksel telefon testleri: henüz yapılmadı. Genel kullanım veya Aşama 2 için onay yok.
