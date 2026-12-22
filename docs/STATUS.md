@@ -33,3 +33,25 @@
 - İlk derleme: 51180527222, SDK aracı yok (Ubuntu 26); düzeltme ubuntu-24.04.
 - İlk başarılı derleme: 51180642553, APK 34895 bayt, AAB 36533 bayt, lint/manifest/imza geçti; yalnız QA debug sertifikası. Sonraki derleme yeni QA protokolünü doğrulayacak.
 - PR CI 51181610883 başarısız: AGP 9 varsayılan olarak sadece test edilen build type (debug) için JVM unit test task'ı oluşturuyor. Bu nedenle testReleaseUnitTest yerine testDebugUnitTest ve debugUnitTestRuntimeClasspath kullanılacak. İlk başarısızlık testlerin çalıştığı anlamına gelmiyor. Raporlardan en az 5 testin gerçekten çalıştığı ayrıca doğrulanacak.
+
+## Son QA sonucu (23 Aralık 2026)
+- Kaynak commit: `0fc14287e98877f458c406ac3e743bcfbf5c974d`; PR CI: https://github.com/cisey/alarm/actions/runs/51181970698
+- Artifact: https://github.com/cisey/alarm/actions/runs/51181970698/artifacts/17599197510 (geçici QA paketi; 30 Aralık 2026 01:07 TSİ civarında sona erer).
+- Android Lint, release APK, AAB, R8, paket manifesti ve imza kontrolleri geçti. 5 JVM testi çalıştı, 0 hata, 0 başarısız, 0 atlanan (XML raporu doğrulandı).
+- APK: 35.064 bayt, SHA-256 `7783a3652955cdeceb68b7411363e26c8fb2d5d734370afd8964283ffca280e4`.
+- AAB: 36.884 bayt, SHA-256 `84ba6bd1693a5fb605de0a91cbca42694a4f5146494d46974a4eae0759061eb3`.
+- APK'da yalnız SCHEDULE_EXACT_ALARM ve POST_NOTIFICATIONS var; paket minSdk 23, target/compileSdk 37. APK imzası ayrıca indirilen paketten doğrulandı. Debug imzası ve jarsigner self-signed uyarıları: yalnız QA, üretim imzası değil.
+- AAB bağımlılık metadata incelemesi: kotlin-stdlib 2.2.10, JetBrains annotations 13.0, AndroidX viewbinding 9.4.0, AndroidX annotation 1.0.0. Aşağıdaki 7 koordinat bu listede yer almıyor; derleme/test grafiği bulguları. Bu, kaynak veya cihaz güvenliği garantisi değildir.
+- **CI BAŞARISIZ (OSV):** 118 koordinat tarandı, 7 koordinatta 8 bildirim. Aşağıdaki bulgular çözülmedi, gizlenmedi, yok sayılmadı.
+
+| Bağımlılık | Güvenlik bildirimi |
+|---|---|
+| com.google.guava:guava:33.4.0-jre | GHSA-xxph-c9ww-hj94 |
+| org.apache.commons:commons-lang3:3.16.0 | GHSA-j288-q9x7-2f5v |
+| org.bitbucket.b_c:jose4j:0.9.5 | GHSA-3677-xxcr-wjqv |
+| org.bouncycastle:bcpkix-jdk18on:1.80.2 | GHSA-wg6q-6289-32hp |
+| org.bouncycastle:bcprov-jdk18on:1.80.2 | GHSA-9pwp-9qqc-pr26; GHSA-qp49-qgx5-5m26 |
+| org.jdom:jdom2:2.0.6 | GHSA-2363-cqg2-863c |
+| org.jetbrains.kotlin:kotlin-gradle-plugin:2.2.10 | GHSA-r937-wjx7-w2jp |
+
+Önce desteklenen AGP/Kotlin yamaları ve transitive uyumluluğu araştırılmalı. Guava bildirimi JRE/Android varyant ayrımı içeriyor; yama sürümüne körlemesine geçilmeyecek. CI'da uzaktan build cache etkinleştirilmedi. Bulgular çözülmeden veya PM tarafından ayrı teknik risk değerlendirmesi onaylanmadan PR hazır olarak işaretlenmeyecek. QA APK sadece telefon işlev testine yöneliktir; genel dağıtım yok.
