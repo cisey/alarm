@@ -4,8 +4,6 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.AlarmManager
 import android.app.AppOpsManager
-import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
@@ -19,8 +17,8 @@ import java.util.Locale
 import java.util.UUID
 
 /**
- * One temporary QA alarm, not the persistent alarm model of stage 3.
- * Activity and receiver run on the same main thread. The stored token is consumed once.
+ * One temporary QA alarm used in Stage 2 to verify ringing service, Gentle Wake, vibration,
+ * and lock-screen full-screen presentation before Stage 3 introduces SQLite persistence.
  */
 class TestAlarm(private val context: Context) {
     private val manager = context.getSystemService(AlarmManager::class.java)
@@ -35,8 +33,6 @@ class TestAlarm(private val context: Context) {
             state = prefs.getString("state", TestAlarmEngine.STATE_IDLE) ?: TestAlarmEngine.STATE_IDLE
         )
 
-        // Synchronous commit() is required so token state is durable before scheduling or
-        // releasing the BroadcastReceiver wake lock / risking stale replay after process death.
         @SuppressLint("ApplySharedPref")
         override fun savePending(token: String, plannedMillis: Long): Boolean =
             prefs.edit()
@@ -90,13 +86,23 @@ class TestAlarm(private val context: Context) {
         }
 
         override fun cancelNotification() {
-            notifications.cancel(NOTIFICATION_ID)
+            AlarmRingingService.dismiss(context)
         }
 
-        override fun ensureChannel() = createChannel()
+        override fun ensureChannel() = Unit
 
         override fun postNotification(plannedMillis: Long, firedMillis: Long) {
-            notifications.notify(NOTIFICATION_ID, buildNotification(plannedMillis, firedMillis))
+            val started = AlarmRingingService.startRinging(
+                context = context,
+                alarmId = 0L,
+                label = context.getString(R.string.notification_title),
+                ringtoneUri = null,
+                vibrate = isVibrateEnabled(),
+                gentleWake = isGentleWakeEnabled()
+            )
+            if (!started) {
+                throw SecurityException("Unable to start AlarmRingingService")
+            }
         }
     }
 
@@ -109,19 +115,17 @@ class TestAlarm(private val context: Context) {
 
     fun exactAllowed() = Build.VERSION.SDK_INT < 31 || manager.canScheduleExactAlarms()
 
-    fun createChannel() {
-        if (Build.VERSION.SDK_INT >= 26 && notifications.getNotificationChannel(CHANNEL) == null) {
-            notifications.createNotificationChannel(
-                NotificationChannel(
-                    CHANNEL,
-                    context.getString(R.string.channel_name),
-                    NotificationManager.IMPORTANCE_HIGH
-                ).apply {
-                    setSound(null, null)
-                    enableVibration(false)
-                }
-            )
-        }
+    fun fullScreenIntentAllowed() =
+        Build.VERSION.SDK_INT < 34 || notifications.canUseFullScreenIntent()
+
+    fun isGentleWakeEnabled(): Boolean = prefs.getBoolean("gentle_wake", true)
+    fun setGentleWakeEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("gentle_wake", enabled).apply()
+    }
+
+    fun isVibrateEnabled(): Boolean = prefs.getBoolean("vibrate", true)
+    fun setVibrateEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("vibrate", enabled).apply()
     }
 
     fun notificationsAllowed(): Boolean {
@@ -136,7 +140,7 @@ class TestAlarm(private val context: Context) {
             return false
         }
         return Build.VERSION.SDK_INT < 26 ||
-            notifications.getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
+            notifications.getNotificationChannel(AlarmRingingService.CHANNEL_RINGING)?.importance != NotificationManager.IMPORTANCE_NONE
     }
 
     // Executed only on Android 6.0 (API 23), where NotificationManager.areNotificationsEnabled()
@@ -185,20 +189,7 @@ class TestAlarm(private val context: Context) {
 
     fun receive(intent: Intent) = engine.receive(intent.action, intent.data?.lastPathSegment)
 
-    @Suppress("DEPRECATION") // Notification.Builder without channel and priority are required on API 23–25.
-    private fun buildNotification(planned: Long, fired: Long): Notification {
-        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(context, CHANNEL)
-        else Notification.Builder(context).setPriority(Notification.PRIORITY_HIGH)
-        return builder.setSmallIcon(R.drawable.ic_alarm)
-            .setContentTitle(context.getString(R.string.notification_title))
-            .setContentText(context.getString(R.string.notification_body, format(planned), format(fired)))
-            .setCategory(Notification.CATEGORY_ALARM).setContentIntent(showIntent())
-            .setAutoCancel(true).setWhen(fired).setShowWhen(true).build()
-    }
-
     companion object {
-        const val CHANNEL = "test_alarm"
-        private const val NOTIFICATION_ID = 1
         fun format(time: Long): String = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(time))
     }
 }

@@ -2,15 +2,18 @@ package com.cisey.alarm
 
 import android.Manifest
 import android.app.Activity
+import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.view.View
 import android.view.WindowInsets
 import android.widget.Toast
 import com.cisey.alarm.databinding.ActivityMainBinding
@@ -18,12 +21,16 @@ import com.cisey.alarm.databinding.ActivityMainBinding
 class MainActivity : Activity() {
     private lateinit var binding: ActivityMainBinding
     private lateinit var alarm: TestAlarm
+    private lateinit var audioManager: AudioManager
     private val handler = Handler(Looper.getMainLooper())
     private val refresh = object : Runnable {
         override fun run() {
             render()
             handler.postDelayed(this, 1000)
         }
+    }
+    private val ringListener: (ActiveRingInfo?) -> Unit = {
+        runOnUiThread { render() }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -33,7 +40,17 @@ class MainActivity : Activity() {
         setContentView(binding.root)
         applyInsets()
         alarm = TestAlarm(this)
-        alarm.createChannel()
+        audioManager = getSystemService(AudioManager::class.java)
+
+        binding.gentleWakeSwitch.isChecked = alarm.isGentleWakeEnabled()
+        binding.vibrateSwitch.isChecked = alarm.isVibrateEnabled()
+        binding.gentleWakeSwitch.setOnCheckedChangeListener { _, checked ->
+            alarm.setGentleWakeEnabled(checked)
+        }
+        binding.vibrateSwitch.setOnCheckedChangeListener { _, checked ->
+            alarm.setVibrateEnabled(checked)
+        }
+
         binding.exactButton.setOnClickListener {
             if (Build.VERSION.SDK_INT >= 31) {
                 openSettings(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
@@ -50,11 +67,11 @@ class MainActivity : Activity() {
             ) {
                 requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_POST_NOTIFICATIONS)
             } else if (Build.VERSION.SDK_INT >= 26) {
-                val manager = getSystemService(android.app.NotificationManager::class.java)
+                val manager = getSystemService(NotificationManager::class.java)
                 val settingsIntent = if (manager.areNotificationsEnabled()) {
                     Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
                         .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
-                        .putExtra(Settings.EXTRA_CHANNEL_ID, TestAlarm.CHANNEL)
+                        .putExtra(Settings.EXTRA_CHANNEL_ID, AlarmRingingService.CHANNEL_RINGING)
                 } else {
                     Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                         .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
@@ -62,6 +79,11 @@ class MainActivity : Activity() {
                 openSettings(settingsIntent)
             } else {
                 openSettings(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+            }
+        }
+        binding.fullScreenButton.setOnClickListener {
+            if (Build.VERSION.SDK_INT >= 34) {
+                openSettings(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:$packageName")))
             }
         }
         binding.scheduleButton.setOnClickListener {
@@ -74,6 +96,10 @@ class MainActivity : Activity() {
         }
         binding.cancelButton.setOnClickListener {
             alarm.cancelIfPending()
+            render()
+        }
+        binding.stopRingingButton.setOnClickListener {
+            AlarmRingingService.dismiss(this)
             render()
         }
     }
@@ -101,14 +127,12 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT in 30..34) window.setDecorFitsSystemWindows(false)
     }
 
-    // Modern insets on API 30+; the legacy window already fits system bars.
     private fun applyInsets() {
         binding.root.setOnApplyWindowInsetsListener { view, insets ->
             if (Build.VERSION.SDK_INT >= 30) {
                 val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
                 view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             } else {
-                // The legacy window already fits system bars.
                 view.setPadding(0, 0, 0, 0)
             }
             insets
@@ -128,11 +152,13 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        RingingStateRegistry.addListener(ringListener)
         handler.removeCallbacks(refresh)
         refresh.run()
     }
 
     override fun onPause() {
+        RingingStateRegistry.removeListener(ringListener)
         handler.removeCallbacks(refresh)
         super.onPause()
     }
@@ -141,6 +167,7 @@ class MainActivity : Activity() {
         alarm.invalidateIfPermissionLost()
         val exact = alarm.exactAllowed()
         val notify = alarm.notificationsAllowed()
+        val fullScreen = alarm.fullScreenIntentAllowed()
         binding.exactStatus.text = getString(
             R.string.permission_status,
             getString(R.string.exact_permission),
@@ -151,8 +178,18 @@ class MainActivity : Activity() {
             getString(R.string.notification_permission),
             getString(if (notify) R.string.allowed else R.string.blocked)
         )
+        binding.fullScreenStatus.text = getString(
+            R.string.permission_status,
+            getString(R.string.full_screen_permission),
+            getString(if (fullScreen) R.string.allowed else R.string.blocked)
+        )
         binding.exactButton.isEnabled = !exact
         binding.notificationButton.isEnabled = !notify
+        binding.fullScreenButton.isEnabled = !fullScreen
+        binding.volumeWarning.visibility =
+            if (audioManager.getStreamVolume(AudioManager.STREAM_ALARM) == 0) View.VISIBLE else View.GONE
+        binding.stopRingingButton.visibility =
+            if (RingingStateRegistry.current != null) View.VISIBLE else View.GONE
         val prefs = alarm.prefs
         val planned = prefs.getLong("planned", 0)
         val state = prefs.getString("state", TestAlarmEngine.STATE_IDLE)

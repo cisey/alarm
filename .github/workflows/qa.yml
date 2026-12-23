@@ -1,9 +1,8 @@
-name: Alarm Stage 1 QA
+name: Alarm QA
 on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
     types: [opened, reopened, synchronize, ready_for_review]
   workflow_dispatch:
 permissions:
@@ -38,7 +37,7 @@ jobs:
               errors += int(root.get("errors", 0))
           executed = total - skipped
           print(f"Unit tests total={total}, executed={executed}, skipped={skipped}, failures={failures}, errors={errors}")
-          assert failures == 0 and errors == 0 and skipped == 0 and executed >= 21, (
+          assert failures == 0 and errors == 0 and skipped == 0 and executed >= 27, (
               f"Unexpected test results: total={total}, executed={executed}, skipped={skipped}, failures={failures}, errors={errors}"
           )
           PYTHON
@@ -50,7 +49,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: alarm-stage1-reports
+          name: alarm-qa-reports
           path: |
             qa-output/build-report.txt
             qa-output/dependencies.txt
@@ -63,10 +62,10 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: success()
         with:
-          name: alarm-stage1-qa
+          name: alarm-qa
           path: |
-            qa-output/alarm-stage1-qa.apk
-            qa-output/alarm-stage1-qa.aab
+            qa-output/alarm-qa.apk
+            qa-output/alarm-qa.aab
             qa-output/build-report.txt
             qa-output/dependencies.txt
             qa-output/dependency-audit.txt

@@ -1,0 +1,284 @@
+package com.cisey.alarm
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.graphics.drawable.Icon
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+
+/**
+ * Foreground mediaPlayback service that holds the ringing alarm lifecycle, plays USAGE_ALARM audio
+ * and vibration via AlarmKlaxon, posts the full-screen alarm notification, and auto-silences after
+ * AlarmWakeLock.MAX_RING_MILLIS.
+ */
+class AlarmRingingService : Service() {
+    private lateinit var notifications: NotificationManager
+    private lateinit var klaxon: AlarmKlaxon
+    private val handler = Handler(Looper.getMainLooper())
+
+    private val autoSilenceRunnable = Runnable {
+        val current = RingingStateRegistry.current
+        if (current != null) {
+            postMissedNotification(current.label)
+        }
+        stopRinging()
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        notifications = getSystemService(NotificationManager::class.java)
+        klaxon = AlarmKlaxon(this)
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_DISMISS -> {
+                stopRinging()
+                return START_NOT_STICKY
+            }
+            ACTION_START -> {
+                val alarmId = intent.getLongExtra(EXTRA_ALARM_ID, 0L)
+                val label = intent.getStringExtra(EXTRA_LABEL).orEmpty()
+                val ringtoneUri = intent.getStringExtra(EXTRA_RINGTONE_URI)
+                val vibrate = intent.getBooleanExtra(EXTRA_VIBRATE, true)
+                val gentleWake = intent.getBooleanExtra(EXTRA_GENTLE_WAKE, true)
+                val snoozeMinutes = intent.getIntExtra(EXTRA_SNOOZE_MINUTES, 10)
+                startRinging(alarmId, label, ringtoneUri, vibrate, gentleWake, snoozeMinutes)
+                return START_NOT_STICKY
+            }
+            else -> {
+                stopRinging()
+                return START_NOT_STICKY
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacks(autoSilenceRunnable)
+        klaxon.stop()
+        RingingStateRegistry.update(null)
+        AlarmWakeLock.release()
+        super.onDestroy()
+    }
+
+    private fun startRinging(
+        alarmId: Long,
+        label: String,
+        ringtoneUri: String?,
+        vibrate: Boolean,
+        gentleWake: Boolean,
+        snoozeMinutes: Int
+    ) {
+        AlarmWakeLock.acquire(this)
+        ensureChannels()
+        val info = ActiveRingInfo(alarmId, label, snoozeMinutes, gentleWake, vibrate)
+        RingingStateRegistry.update(info)
+
+        val notification = buildRingingNotification(info)
+        // Promote to foreground BEFORE starting audio to comply with Android 15–17 audio rules.
+        if (Build.VERSION.SDK_INT >= 29) {
+            startForeground(
+                RINGING_NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+            )
+        } else {
+            startForeground(RINGING_NOTIFICATION_ID, notification)
+        }
+
+        klaxon.start(ringtoneUri = ringtoneUri, vibrate = vibrate, gentleWake = gentleWake)
+        handler.removeCallbacks(autoSilenceRunnable)
+        handler.postDelayed(autoSilenceRunnable, AlarmWakeLock.MAX_RING_MILLIS)
+    }
+
+    private fun stopRinging() {
+        handler.removeCallbacks(autoSilenceRunnable)
+        klaxon.stop()
+        RingingStateRegistry.update(null)
+        if (Build.VERSION.SDK_INT >= 24) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } else {
+            @Suppress("DEPRECATION")
+            stopForeground(true)
+        }
+        AlarmWakeLock.release()
+        stopSelf()
+    }
+
+    private fun ensureChannels() {
+        if (Build.VERSION.SDK_INT < 26) return
+        if (notifications.getNotificationChannel(CHANNEL_RINGING) == null) {
+            notifications.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_RINGING,
+                    getString(R.string.channel_ringing_name),
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    // AlarmKlaxon manages looping USAGE_ALARM audio and vibration directly.
+                    setSound(null, null)
+                    enableVibration(false)
+                    lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                }
+            )
+        }
+        if (notifications.getNotificationChannel(CHANNEL_MISSED) == null) {
+            notifications.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_MISSED,
+                    getString(R.string.channel_missed_name),
+                    NotificationManager.IMPORTANCE_DEFAULT
+                )
+            )
+        }
+    }
+
+    @Suppress("DEPRECATION") // Non-channel Notification.Builder + priority required on API 23–25.
+    private fun buildRingingNotification(info: ActiveRingInfo): Notification {
+        val alertIntent = Intent(this, AlarmAlertActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION)
+        val fullScreenPi = PendingIntent.getActivity(
+            this,
+            REQ_FULL_SCREEN,
+            alertIntent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val dismissPi = PendingIntent.getService(
+            this,
+            REQ_DISMISS,
+            Intent(this, AlarmRingingService::class.java).setAction(ACTION_DISMISS),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val title = if (info.label.isNotBlank()) info.label else getString(R.string.alarm_ringing_title)
+        val body = if (info.gentleWake) {
+            getString(R.string.alarm_ringing_gentle_body)
+        } else {
+            getString(R.string.alarm_ringing_body)
+        }
+        val builder = if (Build.VERSION.SDK_INT >= 26) {
+            Notification.Builder(this, CHANNEL_RINGING)
+        } else {
+            Notification.Builder(this).setPriority(Notification.PRIORITY_MAX)
+        }
+        val dismissAction = Notification.Action.Builder(
+            Icon.createWithResource(this, R.drawable.ic_alarm),
+            getString(R.string.dismiss),
+            dismissPi
+        ).build()
+        return builder
+            .setSmallIcon(R.drawable.ic_alarm)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setCategory(Notification.CATEGORY_ALARM)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setContentIntent(fullScreenPi)
+            .setFullScreenIntent(fullScreenPi, true)
+            .addAction(dismissAction)
+            .build()
+    }
+
+    @Suppress("DEPRECATION") // Non-channel Notification.Builder required on API 23–25.
+    private fun postMissedNotification(label: String) {
+        val openPi = PendingIntent.getActivity(
+            this,
+            REQ_OPEN_MAIN,
+            Intent(this, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val builder = if (Build.VERSION.SDK_INT >= 26) {
+            Notification.Builder(this, CHANNEL_MISSED)
+        } else {
+            Notification.Builder(this).setPriority(Notification.PRIORITY_DEFAULT)
+        }
+        val text = if (label.isNotBlank()) {
+            getString(R.string.alarm_silenced_label, label)
+        } else {
+            getString(R.string.alarm_silenced_body)
+        }
+        try {
+            notifications.notify(
+                MISSED_NOTIFICATION_ID,
+                builder
+                    .setSmallIcon(R.drawable.ic_alarm)
+                    .setContentTitle(getString(R.string.alarm_silenced_title))
+                    .setContentText(text)
+                    .setCategory(Notification.CATEGORY_ALARM)
+                    .setAutoCancel(true)
+                    .setContentIntent(openPi)
+                    .build()
+            )
+        } catch (_: SecurityException) {
+            // POST_NOTIFICATIONS revoked during ringing.
+        }
+    }
+
+    companion object {
+        const val CHANNEL_RINGING = "alarm_ringing"
+        const val CHANNEL_MISSED = "alarm_missed"
+        const val ACTION_START = "com.cisey.alarm.action.RING_START"
+        const val ACTION_DISMISS = "com.cisey.alarm.action.RING_DISMISS"
+        private const val EXTRA_ALARM_ID = "alarm_id"
+        private const val EXTRA_LABEL = "label"
+        private const val EXTRA_RINGTONE_URI = "ringtone_uri"
+        private const val EXTRA_VIBRATE = "vibrate"
+        private const val EXTRA_GENTLE_WAKE = "gentle_wake"
+        private const val EXTRA_SNOOZE_MINUTES = "snooze_minutes"
+        private const val RINGING_NOTIFICATION_ID = 1001
+        private const val MISSED_NOTIFICATION_ID = 1002
+        private const val REQ_FULL_SCREEN = 201
+        private const val REQ_DISMISS = 202
+        private const val REQ_OPEN_MAIN = 203
+
+        fun startRinging(
+            context: Context,
+            alarmId: Long,
+            label: String,
+            ringtoneUri: String?,
+            vibrate: Boolean,
+            gentleWake: Boolean,
+            snoozeMinutes: Int = 10
+        ): Boolean {
+            AlarmWakeLock.acquire(context)
+            val intent = Intent(context, AlarmRingingService::class.java)
+                .setAction(ACTION_START)
+                .putExtra(EXTRA_ALARM_ID, alarmId)
+                .putExtra(EXTRA_LABEL, label)
+                .putExtra(EXTRA_RINGTONE_URI, ringtoneUri)
+                .putExtra(EXTRA_VIBRATE, vibrate)
+                .putExtra(EXTRA_GENTLE_WAKE, gentleWake)
+                .putExtra(EXTRA_SNOOZE_MINUTES, snoozeMinutes)
+            return try {
+                if (Build.VERSION.SDK_INT >= 26) {
+                    context.startForegroundService(intent)
+                } else {
+                    context.startService(intent)
+                }
+                true
+            } catch (_: IllegalStateException) {
+                AlarmWakeLock.release()
+                false
+            }
+        }
+
+        fun dismiss(context: Context) {
+            val intent = Intent(context, AlarmRingingService::class.java).setAction(ACTION_DISMISS)
+            try {
+                context.startService(intent)
+            } catch (_: IllegalStateException) {
+                context.stopService(Intent(context, AlarmRingingService::class.java))
+            }
+        }
+    }
+}
