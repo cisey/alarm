@@ -4,31 +4,43 @@ import android.Manifest
 import android.app.Activity
 import android.app.NotificationManager
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
+import android.text.format.DateFormat
 import android.view.View
 import android.view.WindowInsets
-import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toast
 import com.cisey.alarm.databinding.ActivityMainBinding
-import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Date
-import java.util.Locale
 
 class MainActivity : Activity() {
     private lateinit var binding: ActivityMainBinding
     private lateinit var coordinator: AlarmCoordinator
     private lateinit var audioManager: AudioManager
+    private lateinit var adapter: AlarmListAdapter
+    private val handler = Handler(Looper.getMainLooper())
+
+    private val refreshTick = object : Runnable {
+        override fun run() {
+            render()
+            handler.postDelayed(this, COUNTDOWN_REFRESH_MILLIS)
+        }
+    }
+
     private val ringListener: (ActiveRingInfo?) -> Unit = {
         runOnUiThread { render() }
+    }
+
+    private val uiPrefs by lazy {
+        deviceStorageContext().getSharedPreferences(UI_PREFS_NAME, Context.MODE_PRIVATE)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -40,6 +52,25 @@ class MainActivity : Activity() {
         coordinator = AlarmSystem.coordinator(this)
         audioManager = getSystemService(AudioManager::class.java)
 
+        adapter = AlarmListAdapter(
+            context = this,
+            onEdit = { alarm ->
+                startActivity(
+                    Intent(this, AlarmEditActivity::class.java)
+                        .putExtra(AlarmEditActivity.EXTRA_ALARM_ID, alarm.id)
+                )
+            },
+            onToggle = { alarm, enabled ->
+                coordinator.setEnabled(alarm.id, enabled)
+                render()
+            }
+        )
+        binding.alarmListView.adapter = adapter
+        binding.alarmListView.emptyView = binding.emptyAlarmsText
+
+        binding.addAlarmButton.setOnClickListener {
+            startActivity(Intent(this, AlarmEditActivity::class.java))
+        }
         binding.exactButton.setOnClickListener {
             if (Build.VERSION.SDK_INT >= 31) {
                 openSettings(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
@@ -48,7 +79,7 @@ class MainActivity : Activity() {
         binding.notificationButton.setOnClickListener {
             if (Build.VERSION.SDK_INT >= 33 &&
                 checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
-                !getPreferences(MODE_PRIVATE).getBoolean(PREF_ASKED_NOTIFICATIONS, false)
+                !uiPrefs.getBoolean(PREF_ASKED_NOTIFICATIONS, false)
             ) {
                 requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_POST_NOTIFICATIONS)
             } else if (Build.VERSION.SDK_INT >= 33 &&
@@ -74,26 +105,6 @@ class MainActivity : Activity() {
             if (Build.VERSION.SDK_INT >= 34) {
                 openSettings(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:$packageName")))
             }
-        }
-        binding.addQuickButton.setOnClickListener {
-            if (!AlarmSystem.canScheduleExactAlarms(this) || !AlarmSystem.notificationsAllowed(this)) {
-                Toast.makeText(this, R.string.permissions_required, Toast.LENGTH_LONG).show()
-                return@setOnClickListener
-            }
-            val cal = Calendar.getInstance().apply { add(Calendar.MINUTE, 1) }
-            val saved = coordinator.saveAndSchedule(
-                AlarmEntry(
-                    hour = cal.get(Calendar.HOUR_OF_DAY),
-                    minute = cal.get(Calendar.MINUTE),
-                    enabled = true
-                )
-            )
-            Toast.makeText(
-                this,
-                getString(R.string.alarm_saved_quick, formatTime(saved.hour, saved.minute)),
-                Toast.LENGTH_SHORT
-            ).show()
-            render()
         }
         binding.snoozeRingingButton.setOnClickListener {
             val current = RingingStateRegistry.current
@@ -123,7 +134,7 @@ class MainActivity : Activity() {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQ_POST_NOTIFICATIONS && grantResults.isNotEmpty()) {
-            getPreferences(MODE_PRIVATE).edit().putBoolean(PREF_ASKED_NOTIFICATIONS, true).apply()
+            uiPrefs.edit().putBoolean(PREF_ASKED_NOTIFICATIONS, true).apply()
         }
         render()
     }
@@ -132,15 +143,17 @@ class MainActivity : Activity() {
         super.onResume()
         coordinator.reconcile(ReconcileReason.APP_OPEN)
         RingingStateRegistry.addListener(ringListener)
-        render()
+        handler.removeCallbacks(refreshTick)
+        refreshTick.run()
     }
 
     override fun onPause() {
+        handler.removeCallbacks(refreshTick)
         RingingStateRegistry.removeListener(ringListener)
         super.onPause()
     }
 
-    @Suppress("DEPRECATION") // API 30–34 only: target 35+ already enforces edge-to-edge on Android 15+.
+    @Suppress("DEPRECATION") // API 30–34 only: target 35+ enforces edge-to-edge on Android 15+.
     private fun configureWindow() {
         if (Build.VERSION.SDK_INT in 30..34) window.setDecorFitsSystemWindows(false)
     }
@@ -172,88 +185,57 @@ class MainActivity : Activity() {
         val exact = AlarmSystem.canScheduleExactAlarms(this)
         val notify = AlarmSystem.notificationsAllowed(this)
         val fullScreen = AlarmSystem.canUseFullScreenIntent(this)
-        binding.exactStatus.text = getString(
-            R.string.permission_status,
-            getString(R.string.exact_permission),
-            getString(if (exact) R.string.allowed else R.string.blocked)
-        )
-        binding.notificationStatus.text = getString(
-            R.string.permission_status,
-            getString(R.string.notification_permission),
-            getString(if (notify) R.string.allowed else R.string.blocked)
-        )
-        binding.fullScreenStatus.text = getString(
-            R.string.permission_status,
-            getString(R.string.full_screen_permission),
-            getString(if (fullScreen) R.string.allowed else R.string.blocked)
-        )
-        binding.exactButton.isEnabled = !exact
-        binding.notificationButton.isEnabled = !notify
-        binding.fullScreenButton.isEnabled = !fullScreen
-        binding.volumeWarning.visibility =
-            if (audioManager.getStreamVolume(AudioManager.STREAM_ALARM) == 0) View.VISIBLE else View.GONE
+        val muted = audioManager.getStreamVolume(AudioManager.STREAM_ALARM) == 0
+
+        binding.exactButton.visibility = if (exact) View.GONE else View.VISIBLE
+        binding.notificationButton.visibility = if (notify) View.GONE else View.VISIBLE
+        binding.fullScreenButton.visibility = if (fullScreen) View.GONE else View.VISIBLE
+        binding.volumeWarning.visibility = if (muted) View.VISIBLE else View.GONE
+        binding.setupCard.visibility = if (!exact || !notify || !fullScreen || muted) View.VISIBLE else View.GONE
 
         val ringing = RingingStateRegistry.current
         binding.ringingBanner.visibility = if (ringing != null) View.VISIBLE else View.GONE
         if (ringing != null) {
+            binding.ringingBannerTitle.text = ringing.label.ifBlank { getString(R.string.alarm_ringing_title) }
             binding.snoozeRingingButton.text = getString(R.string.snooze_minutes, ringing.snoozeMinutes)
         }
 
+        val now = System.currentTimeMillis()
         val next = coordinator.nextScheduledAlarm()
         binding.nextAlarmText.text = if (next != null) {
-            val formatted = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(next.effectiveDueUtc()))
-            getString(R.string.next_alarm_summary, formatted)
+            val due = next.effectiveDueUtc()
+            val cal = Calendar.getInstance().apply { timeInMillis = due }
+            val clock = NextAlarmFormatter.formatClockTime(
+                cal.get(Calendar.HOUR_OF_DAY),
+                cal.get(Calendar.MINUTE),
+                DateFormat.is24HourFormat(this),
+                getString(R.string.am_label),
+                getString(R.string.pm_label)
+            )
+            getString(R.string.next_alarm_summary, clock, formatCountdown(due, now))
         } else {
             getString(R.string.next_alarm_none)
         }
 
-        val alarms = coordinator.listAlarms()
-        binding.emptyAlarmsText.visibility = if (alarms.isEmpty()) View.VISIBLE else View.GONE
-        binding.alarmContainer.removeAllViews()
-        for (alarm in alarms) {
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                setPadding(0, 8, 0, 8)
-            }
-            val label = TextView(this).apply {
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                textSize = 18f
-                val timeLabel = formatTime(alarm.hour, alarm.minute)
-                text = if (alarm.snoozeUntilUtc > System.currentTimeMillis()) {
-                    val snoozeLabel = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(alarm.snoozeUntilUtc))
-                    getString(R.string.alarm_row_snoozed, timeLabel, snoozeLabel)
-                } else {
-                    timeLabel
-                }
-            }
-            val toggle = Button(this).apply {
-                isAllCaps = false
-                text = getString(if (alarm.enabled) R.string.alarm_row_enabled else R.string.alarm_row_disabled)
-                setOnClickListener {
-                    coordinator.setEnabled(alarm.id, !alarm.enabled)
-                    render()
-                }
-            }
-            val delete = Button(this).apply {
-                isAllCaps = false
-                text = getString(R.string.alarm_row_delete)
-                setOnClickListener {
-                    coordinator.delete(alarm.id)
-                    render()
-                }
-            }
-            row.addView(label)
-            row.addView(toggle)
-            row.addView(delete)
-            binding.alarmContainer.addView(row)
+        adapter.submit(coordinator.listAlarms())
+    }
+
+    private fun formatCountdown(dueUtc: Long, nowUtc: Long): String {
+        val parts = NextAlarmFormatter.computeCountdown(dueUtc, nowUtc)
+        return when {
+            parts.lessThanOneMinute -> getString(R.string.countdown_less_than_min)
+            parts.days > 0 && parts.hours > 0 -> getString(R.string.countdown_days_hours, parts.days, parts.hours)
+            parts.days > 0 -> getString(R.string.countdown_days, parts.days)
+            parts.hours > 0 && parts.minutes > 0 -> getString(R.string.countdown_hours_minutes, parts.hours, parts.minutes)
+            parts.hours > 0 -> getString(R.string.countdown_hours, parts.hours)
+            else -> getString(R.string.countdown_minutes, parts.minutes)
         }
     }
 
-    private fun formatTime(hour: Int, minute: Int): String =
-        String.format(Locale.getDefault(), "%02d:%02d", hour, minute)
-
     companion object {
         private const val REQ_POST_NOTIFICATIONS = 1
+        private const val UI_PREFS_NAME = "ui_prefs"
         private const val PREF_ASKED_NOTIFICATIONS = "asked"
+        private const val COUNTDOWN_REFRESH_MILLIS = 15_000L
     }
 }
