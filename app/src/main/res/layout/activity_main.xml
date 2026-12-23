@@ -1,25 +1,120 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/root" android:layout_width="match_parent"
-    android:layout_height="match_parent" android:fillViewport="true">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:orientation="vertical" android:padding="20dp">
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="@string/heading" android:textSize="30sp" android:textStyle="bold" />
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="8dp" android:text="@string/description" android:textSize="16sp"/>
-        <TextView android:id="@+id/exactStatus" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="24dp" android:textSize="18sp"/>
-        <Button android:id="@+id/exactButton" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:minHeight="48dp" android:text="@string/open_exact" android:textAllCaps="false"/>
-        <TextView android:id="@+id/notificationStatus" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="12dp" android:textSize="18sp"/>
-        <Button android:id="@+id/notificationButton" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:minHeight="48dp" android:text="@string/open_notifications" android:textAllCaps="false"/>
-        <Button android:id="@+id/scheduleButton" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="24dp" android:minHeight="56dp" android:text="@string/schedule" android:textAllCaps="false"/>
-        <Button android:id="@+id/cancelButton" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:minHeight="56dp" android:text="@string/cancel" android:textAllCaps="false"/>
-        <TextView android:id="@+id/result" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="16dp" android:text="@string/initial" android:textSize="17sp" android:accessibilityLiveRegion="polite"/>
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="20dp">
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/heading"
+            android:textSize="30sp"
+            android:textStyle="bold" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/description"
+            android:textSize="16sp" />
+        <TextView
+            android:id="@+id/volumeWarning"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:background="#2A1F0D"
+            android:padding="12dp"
+            android:text="@string/alarm_volume_muted"
+            android:textColor="#FFD48A"
+            android:textSize="15sp"
+            android:visibility="gone" />
+        <TextView
+            android:id="@+id/exactStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:textSize="17sp" />
+        <Button
+            android:id="@+id/exactButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/open_exact"
+            android:textAllCaps="false" />
+        <TextView
+            android:id="@+id/notificationStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:textSize="17sp" />
+        <Button
+            android:id="@+id/notificationButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/open_notifications"
+            android:textAllCaps="false" />
+        <TextView
+            android:id="@+id/fullScreenStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:textSize="17sp" />
+        <Button
+            android:id="@+id/fullScreenButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/open_full_screen"
+            android:textAllCaps="false" />
+        <Switch
+            android:id="@+id/gentleWakeSwitch"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:minHeight="48dp"
+            android:text="@string/gentle_wake_label"
+            android:textSize="17sp" />
+        <Switch
+            android:id="@+id/vibrateSwitch"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/vibration"
+            android:textSize="17sp" />
+        <Button
+            android:id="@+id/scheduleButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:minHeight="56dp"
+            android:text="@string/schedule"
+            android:textAllCaps="false" />
+        <Button
+            android:id="@+id/cancelButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="56dp"
+            android:text="@string/cancel"
+            android:textAllCaps="false" />
+        <Button
+            android:id="@+id/stopRingingButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="56dp"
+            android:text="@string/stop_ringing"
+            android:textAllCaps="false"
+            android:visibility="gone" />
+        <TextView
+            android:id="@+id/result"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:accessibilityLiveRegion="polite"
+            android:text="@string/initial"
+            android:textSize="17sp" />
     </LinearLayout>
 </ScrollView>
