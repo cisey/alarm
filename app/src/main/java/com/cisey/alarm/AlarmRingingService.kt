@@ -43,6 +43,14 @@ class AlarmRingingService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_DISMISS -> {
+                AlarmSystem.coordinator(this).dismissRinging(notifyStopService = false)
+                stopRinging()
+                return START_NOT_STICKY
+            }
+            ACTION_SNOOZE -> {
+                val alarmId = intent.getLongExtra(EXTRA_ALARM_ID, 0L)
+                val minutes = intent.getIntExtra(EXTRA_SNOOZE_MINUTES, AlarmEntry.DEFAULT_SNOOZE_MINUTES)
+                AlarmSystem.coordinator(this).snoozeRinging(alarmId, minutes, notifyStopService = false)
                 stopRinging()
                 return START_NOT_STICKY
             }
@@ -52,7 +60,7 @@ class AlarmRingingService : Service() {
                 val ringtoneUri = intent.getStringExtra(EXTRA_RINGTONE_URI)
                 val vibrate = intent.getBooleanExtra(EXTRA_VIBRATE, true)
                 val gentleWake = intent.getBooleanExtra(EXTRA_GENTLE_WAKE, true)
-                val snoozeMinutes = intent.getIntExtra(EXTRA_SNOOZE_MINUTES, 10)
+                val snoozeMinutes = intent.getIntExtra(EXTRA_SNOOZE_MINUTES, AlarmEntry.DEFAULT_SNOOZE_MINUTES)
                 startRinging(alarmId, label, ringtoneUri, vibrate, gentleWake, snoozeMinutes)
                 return START_NOT_STICKY
             }
@@ -158,6 +166,15 @@ class AlarmRingingService : Service() {
             Intent(this, AlarmRingingService::class.java).setAction(ACTION_DISMISS),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
+        val snoozePi = PendingIntent.getService(
+            this,
+            REQ_SNOOZE,
+            Intent(this, AlarmRingingService::class.java)
+                .setAction(ACTION_SNOOZE)
+                .putExtra(EXTRA_ALARM_ID, info.alarmId)
+                .putExtra(EXTRA_SNOOZE_MINUTES, info.snoozeMinutes),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
         val title = if (info.label.isNotBlank()) info.label else getString(R.string.alarm_ringing_title)
         val body = if (info.gentleWake) {
             getString(R.string.alarm_ringing_gentle_body)
@@ -169,6 +186,11 @@ class AlarmRingingService : Service() {
         } else {
             Notification.Builder(this).setPriority(Notification.PRIORITY_MAX)
         }
+        val snoozeAction = Notification.Action.Builder(
+            Icon.createWithResource(this, R.drawable.ic_alarm),
+            getString(R.string.snooze_minutes, info.snoozeMinutes),
+            snoozePi
+        ).build()
         val dismissAction = Notification.Action.Builder(
             Icon.createWithResource(this, R.drawable.ic_alarm),
             getString(R.string.dismiss),
@@ -184,6 +206,7 @@ class AlarmRingingService : Service() {
             .setAutoCancel(false)
             .setContentIntent(fullScreenPi)
             .setFullScreenIntent(fullScreenPi, true)
+            .addAction(snoozeAction)
             .addAction(dismissAction)
             .build()
     }
@@ -229,6 +252,7 @@ class AlarmRingingService : Service() {
         const val CHANNEL_MISSED = "alarm_missed"
         const val ACTION_START = "com.cisey.alarm.action.RING_START"
         const val ACTION_DISMISS = "com.cisey.alarm.action.RING_DISMISS"
+        const val ACTION_SNOOZE = "com.cisey.alarm.action.RING_SNOOZE"
         private const val EXTRA_ALARM_ID = "alarm_id"
         private const val EXTRA_LABEL = "label"
         private const val EXTRA_RINGTONE_URI = "ringtone_uri"
@@ -240,6 +264,7 @@ class AlarmRingingService : Service() {
         private const val REQ_FULL_SCREEN = 201
         private const val REQ_DISMISS = 202
         private const val REQ_OPEN_MAIN = 203
+        private const val REQ_SNOOZE = 204
 
         fun startRinging(
             context: Context,
@@ -248,7 +273,7 @@ class AlarmRingingService : Service() {
             ringtoneUri: String?,
             vibrate: Boolean,
             gentleWake: Boolean,
-            snoozeMinutes: Int = 10
+            snoozeMinutes: Int = AlarmEntry.DEFAULT_SNOOZE_MINUTES
         ): Boolean {
             AlarmWakeLock.acquire(context)
             val intent = Intent(context, AlarmRingingService::class.java)
@@ -278,6 +303,18 @@ class AlarmRingingService : Service() {
                 context.startService(intent)
             } catch (_: IllegalStateException) {
                 context.stopService(Intent(context, AlarmRingingService::class.java))
+            }
+        }
+
+        fun snooze(context: Context, alarmId: Long, snoozeMinutes: Int) {
+            val intent = Intent(context, AlarmRingingService::class.java)
+                .setAction(ACTION_SNOOZE)
+                .putExtra(EXTRA_ALARM_ID, alarmId)
+                .putExtra(EXTRA_SNOOZE_MINUTES, snoozeMinutes)
+            try {
+                context.startService(intent)
+            } catch (_: IllegalStateException) {
+                AlarmSystem.coordinator(context).snoozeRinging(alarmId, snoozeMinutes)
             }
         }
     }

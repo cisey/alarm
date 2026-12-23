@@ -36,6 +36,15 @@ class AlarmAlertActivity : Activity() {
         applyInsets()
         registerBackBlock()
 
+        binding.snoozeButton.setOnClickListener {
+            val current = RingingStateRegistry.current
+            AlarmRingingService.snooze(
+                this,
+                current?.alarmId ?: 0L,
+                current?.snoozeMinutes ?: AlarmEntry.DEFAULT_SNOOZE_MINUTES
+            )
+            finish()
+        }
         binding.dismissButton.setOnClickListener {
             AlarmRingingService.dismiss(this)
             finish()
@@ -60,6 +69,7 @@ class AlarmAlertActivity : Activity() {
             if (info.vibrate) add(getString(R.string.vibration))
         }.joinToString(" • ")
         binding.alertSubtitle.text = mode.ifBlank { getString(R.string.alarm_ringing_body) }
+        binding.snoozeButton.text = getString(R.string.snooze_minutes, info.snoozeMinutes)
     }
 
     private fun configureLockScreen() {

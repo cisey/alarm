@@ -20,6 +20,7 @@ mkdir -p qa-output
     "uses-permission: name='android.permission.FOREGROUND_SERVICE'" \
     "uses-permission: name='android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK'" \
     "uses-permission: name='android.permission.POST_NOTIFICATIONS'" \
+    "uses-permission: name='android.permission.RECEIVE_BOOT_COMPLETED'" \
     "uses-permission: name='android.permission.SCHEDULE_EXACT_ALARM'" \
     "uses-permission: name='android.permission.USE_FULL_SCREEN_INTENT'" \
     "uses-permission: name='android.permission.VIBRATE'" \
@@ -33,6 +34,7 @@ expected = {
     "android.permission.FOREGROUND_SERVICE",
     "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
     "android.permission.POST_NOTIFICATIONS",
+    "android.permission.RECEIVE_BOOT_COMPLETED",
     "android.permission.SCHEDULE_EXACT_ALARM",
     "android.permission.USE_FULL_SCREEN_INTENT",
     "android.permission.VIBRATE",
