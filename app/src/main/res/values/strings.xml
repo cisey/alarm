@@ -1,0 +1,27 @@
+<resources>
+    <string name="app_name">Alarm QA</string>
+    <string name="heading">Alarm testi</string>
+    <string name="description">Aşama 1 • Yalnızca bildirim testi. Ses ve titreşim henüz yok.</string>
+    <string name="exact_permission">Tam alarm izni</string>
+    <string name="notification_permission">Bildirim izni</string>
+    <string name="allowed">Açık</string>
+    <string name="blocked">Kapalı</string>
+    <string name="open_exact">Tam alarm iznini aç</string>
+    <string name="open_notifications">Bildirim iznini aç</string>
+    <string name="schedule">10 saniye sonra</string>
+    <string name="cancel">Test alarmını iptal et</string>
+    <string name="initial">Henüz test alarmı kurulmadı.</string>
+    <string name="scheduled">Sisteme planlama isteği kabul edildi: %1$s. Tetiklenme bekleniyor.</string>
+    <string name="overdue">Planlanan zaman %1$s geçti; tetiklenme henüz doğrulanmadı.</string>
+    <string name="cancelled">Test alarmı iptal edildi.</string>
+    <string name="fired">Alarm tetiklendi: %1$s. Bildirim sisteme gönderildi.</string>
+    <string name="fired_blocked">Alarm tetiklendi: %1$s. Bildirim izni/kanalı kapalı veya gönderim başarısız.</string>
+    <string name="schedule_failed">Alarm kurulamadı. İzinleri kontrol edip yeniden deneyin.</string>
+    <string name="permission_status">%1$s: %2$s</string>
+    <string name="permission_lost">Tam alarm izni değişikliği nedeniyle önceki test geçersiz. İzni kontrol edip tekrar kurun.</string>
+    <string name="channel_name">Test alarmı</string>
+    <string name="notification_title">Test alarmı tetiklendi</string>
+    <string name="notification_body">Planlanan: %1$s • Tetiklenen: %2$s</string>
+    <string name="settings_unavailable">Bu ayar açılamadı. Sistem uygulama ayarlarından kontrol edin.</string>
+    <string name="permissions_required">Testi kurmak için iki iznin de açık olması gerekir.</string>
+</resources>
