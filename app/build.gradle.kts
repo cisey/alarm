@@ -8,8 +8,8 @@ android {
         applicationId = "com.cisey.alarm.qa"
         minSdk = 23
         targetSdk = 37
-        versionCode = 2
-        versionName = "0.2.0-qa"
+        versionCode = 3
+        versionName = "0.3.0-qa"
     }
     buildFeatures { viewBinding = true }
     buildTypes {

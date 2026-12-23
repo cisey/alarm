@@ -15,16 +15,53 @@
             android:textSize="30sp"
             android:textStyle="bold" />
         <TextView
+            android:id="@+id/nextAlarmText"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="@string/description"
+            android:layout_marginTop="4dp"
+            android:accessibilityLiveRegion="polite"
+            android:text="@string/next_alarm_none"
             android:textSize="16sp" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="@string/description"
+            android:textColor="#9FB0C3"
+            android:textSize="14sp" />
+        <LinearLayout
+            android:id="@+id/ringingBanner"
+            style="?android:attr/buttonBarStyle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:orientation="horizontal"
+            android:visibility="gone">
+            <Button
+                android:id="@+id/snoozeRingingButton"
+                style="?android:attr/buttonBarButtonStyle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:minHeight="52dp"
+                android:text="@string/snooze"
+                android:textAllCaps="false" />
+            <Button
+                android:id="@+id/stopRingingButton"
+                style="?android:attr/buttonBarButtonStyle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:minHeight="52dp"
+                android:text="@string/stop_ringing"
+                android:textAllCaps="false" />
+        </LinearLayout>
         <TextView
             android:id="@+id/volumeWarning"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
+            android:layout_marginTop="12dp"
             android:background="#2A1F0D"
             android:padding="12dp"
             android:text="@string/alarm_volume_muted"
@@ -35,8 +72,8 @@
             android:id="@+id/exactStatus"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:textSize="17sp" />
+            android:layout_marginTop="16dp"
+            android:textSize="16sp" />
         <Button
             android:id="@+id/exactButton"
             android:layout_width="match_parent"
@@ -48,8 +85,8 @@
             android:id="@+id/notificationStatus"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:textSize="17sp" />
+            android:layout_marginTop="8dp"
+            android:textSize="16sp" />
         <Button
             android:id="@+id/notificationButton"
             android:layout_width="match_parent"
@@ -61,8 +98,8 @@
             android:id="@+id/fullScreenStatus"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:textSize="17sp" />
+            android:layout_marginTop="8dp"
+            android:textSize="16sp" />
         <Button
             android:id="@+id/fullScreenButton"
             android:layout_width="match_parent"
@@ -70,51 +107,28 @@
             android:minHeight="48dp"
             android:text="@string/open_full_screen"
             android:textAllCaps="false" />
-        <Switch
-            android:id="@+id/gentleWakeSwitch"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:minHeight="48dp"
-            android:text="@string/gentle_wake_label"
-            android:textSize="17sp" />
-        <Switch
-            android:id="@+id/vibrateSwitch"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:minHeight="48dp"
-            android:text="@string/vibration"
-            android:textSize="17sp" />
         <Button
-            android:id="@+id/scheduleButton"
+            android:id="@+id/addQuickButton"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:minHeight="56dp"
-            android:text="@string/schedule"
+            android:minHeight="52dp"
+            android:text="@string/add_quick_alarm"
             android:textAllCaps="false" />
-        <Button
-            android:id="@+id/cancelButton"
+        <LinearLayout
+            android:id="@+id/alarmContainer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:minHeight="56dp"
-            android:text="@string/cancel"
-            android:textAllCaps="false" />
-        <Button
-            android:id="@+id/stopRingingButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:minHeight="56dp"
-            android:text="@string/stop_ringing"
-            android:textAllCaps="false"
-            android:visibility="gone" />
+            android:layout_marginTop="12dp"
+            android:orientation="vertical" />
         <TextView
-            android:id="@+id/result"
+            android:id="@+id/emptyAlarmsText"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:accessibilityLiveRegion="polite"
-            android:text="@string/initial"
-            android:textSize="17sp" />
+            android:gravity="center"
+            android:text="@string/empty_alarms"
+            android:textColor="#9FB0C3"
+            android:textSize="16sp" />
     </LinearLayout>
 </ScrollView>
