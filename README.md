@@ -4,13 +4,13 @@ Küçük, ücretsiz, reklamsız, çevrimdışı Android alarmı. Bu dal yalnızc
 
 ## Kurulum
 
-- [CI test paketleri](https://github.com/cisey/alarm/actions): Aşama 1 dalının başarılı çalıştırmasındaki `alarm-stage1-qa` artifact'ını indir, ZIP içindeki qa-output/alarm-stage1-qa.apk dosyasını aç. [Son doğrulanmış QA arşivi](https://github.com/cisey/alarm/actions/runs/51181970698/artifacts/17599197510). OSV derleme/test bağımlılığı bulguları nedeniyle CI kırmızı; yalnız cihaz testi, yayın değil.
-- Android 6.0+ hedeflenir; gerçek cihaz doğrulaması bekleniyor.
+- [CI test paketleri](https://github.com/cisey/alarm/actions): Aşama 1 dalının başarılı çalıştırmasındaki `alarm-stage1-qa` artifact'ını indir, ZIP içindeki `alarm-stage1-qa.apk` dosyasını aç. [Doğrulanmış yeşil QA arşivi](https://github.com/cisey/alarm/actions/runs/51424259264/artifacts/17701506305) (`alarm-stage1-qa`, `ac9df93`; raporlar: `alarm-stage1-reports` #17700542684).
+- Android 6.0+ (API 23–37) hedeflenir; kalan gerçek cihaz doğrulamaları bekleniyor.
 - QA APK'sı minify + shrink açık release derlemesidir; yalnız test için Android debug sertifikasıyla imzalanır. CI imzası her çalıştırmada değişebilir; yeni APK kurulamazsa eski QA sürümünü kaldırıp tekrar kur. Nihai dağıtım imzası değildir.
 
 ## Geliştirme
 
-JDK 17+, Android SDK 37.0, Build Tools 36.0.0, Gradle Wrapper 9.6.0, AGP 9.4.0 (yerleşik Kotlin). Android Studio'da depo kökünü aç.
+JDK 17+, Android SDK 37.0, Build Tools 36.0.0, Gradle Wrapper 9.6.0 (`distributionSha256Sum` doğrulamalı), AGP 9.5.3, yerleşik Kotlin KGP 2.5.0. Android Studio'da depo kökünü aç.
 
 ```sh
 ./gradlew :app:assembleRelease :app:bundleRelease :app:lintRelease :app:testDebugUnitTest :app:exportAuditDependencies
