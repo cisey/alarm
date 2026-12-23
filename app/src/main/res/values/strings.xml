@@ -17,7 +17,8 @@
     <string name="fired">Alarm tetiklendi: %1$s. Bildirim sisteme gönderildi.</string>
     <string name="fired_blocked">Alarm tetiklendi: %1$s. Bildirim izni/kanalı kapalı veya gönderim başarısız.</string>
     <string name="schedule_failed">Alarm kurulamadı. İzinleri kontrol edip yeniden deneyin.</string>
-    <string name="permission_lost">Tam alarm izni yok; önceki test geçersiz. İzni açıp tekrar kurun.</string>
+    <string name="permission_status">%1$s: %2$s</string>
+    <string name="permission_lost">Tam alarm izni değişikliği nedeniyle önceki test geçersiz. İzni kontrol edip tekrar kurun.</string>
     <string name="channel_name">Test alarmı</string>
     <string name="notification_title">Test alarmı tetiklendi</string>
     <string name="notification_body">Planlanan: %1$s • Tetiklenen: %2$s</string>

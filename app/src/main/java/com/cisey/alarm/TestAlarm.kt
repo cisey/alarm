@@ -1,7 +1,9 @@
 package com.cisey.alarm
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.AlarmManager
+import android.app.AppOpsManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -25,12 +27,96 @@ class TestAlarm(private val context: Context) {
     private val notifications = context.getSystemService(NotificationManager::class.java)
     val prefs = context.getSharedPreferences("stage1_test", Context.MODE_PRIVATE)
 
+    private val store = object : AlarmStore {
+        override fun read() = AlarmRecord(
+            token = prefs.getString("token", null),
+            plannedMillis = prefs.getLong("planned", 0L),
+            firedMillis = prefs.getLong("fired", 0L),
+            state = prefs.getString("state", TestAlarmEngine.STATE_IDLE) ?: TestAlarmEngine.STATE_IDLE
+        )
+
+        // Synchronous commit() is required so token state is durable before scheduling or
+        // releasing the BroadcastReceiver wake lock / risking stale replay after process death.
+        @SuppressLint("ApplySharedPref")
+        override fun savePending(token: String, plannedMillis: Long): Boolean =
+            prefs.edit()
+                .putString("token", token)
+                .putLong("planned", plannedMillis)
+                .putString("state", TestAlarmEngine.STATE_PENDING)
+                .remove("fired")
+                .commit()
+
+        @SuppressLint("ApplySharedPref")
+        override fun clearTokenWithState(state: String): Boolean =
+            prefs.edit().remove("token").putString("state", state).commit()
+
+        @SuppressLint("ApplySharedPref")
+        override fun consumeForFire(firedMillis: Long): Boolean =
+            prefs.edit()
+                .remove("token")
+                .putString("state", TestAlarmEngine.STATE_BLOCKED)
+                .putLong("fired", firedMillis)
+                .commit()
+
+        @SuppressLint("ApplySharedPref")
+        override fun markFired(): Boolean =
+            prefs.edit().putString("state", TestAlarmEngine.STATE_FIRED).commit()
+    }
+
+    private val platform = object : AlarmPlatform {
+        override fun exactAllowed(): Boolean = this@TestAlarm.exactAllowed()
+
+        override fun notificationsAllowed(): Boolean = this@TestAlarm.notificationsAllowed()
+
+        override fun scheduleExact(token: String, triggerAtMillis: Long) {
+            val operation = PendingIntent.getBroadcast(
+                context, 0, triggerIntent(token), PendingIntent.FLAG_IMMUTABLE
+            )
+            manager.setAlarmClock(
+                AlarmManager.AlarmClockInfo(triggerAtMillis, showIntent()), operation
+            )
+        }
+
+        override fun cancelScheduled(token: String) {
+            PendingIntent.getBroadcast(
+                context,
+                0,
+                triggerIntent(token),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_NO_CREATE
+            )?.let {
+                manager.cancel(it)
+                it.cancel()
+            }
+        }
+
+        override fun cancelNotification() {
+            notifications.cancel(NOTIFICATION_ID)
+        }
+
+        override fun ensureChannel() = createChannel()
+
+        override fun postNotification(plannedMillis: Long, firedMillis: Long) {
+            notifications.notify(NOTIFICATION_ID, buildNotification(plannedMillis, firedMillis))
+        }
+    }
+
+    private val engine = TestAlarmEngine(
+        store = store,
+        platform = platform,
+        nowMillis = System::currentTimeMillis,
+        nextToken = { UUID.randomUUID().toString() }
+    )
+
     fun exactAllowed() = Build.VERSION.SDK_INT < 31 || manager.canScheduleExactAlarms()
 
     fun createChannel() {
         if (Build.VERSION.SDK_INT >= 26 && notifications.getNotificationChannel(CHANNEL) == null) {
             notifications.createNotificationChannel(
-                NotificationChannel(CHANNEL, context.getString(R.string.channel_name), NotificationManager.IMPORTANCE_HIGH).apply {
+                NotificationChannel(
+                    CHANNEL,
+                    context.getString(R.string.channel_name),
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply {
                     setSound(null, null)
                     enableVibration(false)
                 }
@@ -40,76 +126,64 @@ class TestAlarm(private val context: Context) {
 
     fun notificationsAllowed(): Boolean {
         if (Build.VERSION.SDK_INT >= 33 &&
-            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return false
-        if (Build.VERSION.SDK_INT >= 24 && !notifications.areNotificationsEnabled()) return false
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return false
+        }
+        if (Build.VERSION.SDK_INT >= 24) {
+            if (!notifications.areNotificationsEnabled()) return false
+        } else if (!areNotificationsEnabledApi23()) {
+            return false
+        }
         return Build.VERSION.SDK_INT < 26 ||
             notifications.getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
     }
 
+    // Executed only on Android 6.0 (API 23), where NotificationManager.areNotificationsEnabled()
+    // does not exist and non-SDK interface restrictions do not apply.
+    @SuppressLint("PrivateApi", "DiscouragedPrivateApi")
+    private fun areNotificationsEnabledApi23(): Boolean {
+        return try {
+            val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager ?: return true
+            val checkOpNoThrow = AppOpsManager::class.java.getMethod(
+                "checkOpNoThrow",
+                Int::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType,
+                String::class.java
+            )
+            val opPostNotification = AppOpsManager::class.java.getDeclaredField("OP_POST_NOTIFICATION").getInt(null)
+            val mode = checkOpNoThrow.invoke(
+                appOps, opPostNotification, context.applicationInfo.uid, context.packageName
+            ) as Int
+            mode == AppOpsManager.MODE_ALLOWED
+        } catch (_: ReflectiveOperationException) {
+            true
+        } catch (_: RuntimeException) {
+            true
+        }
+    }
+
     private fun triggerIntent(token: String) = Intent(context, TestAlarmReceiver::class.java)
-        .setAction(ACTION).setData(Uri.parse("alarmqa://test/$token"))
+        .setAction(TestAlarmEngine.ACTION)
+        .setData(Uri.parse("alarmqa://test/$token"))
 
     private fun showIntent() = PendingIntent.getActivity(
-        context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
+        context,
+        0,
+        Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
     )
 
-    private fun cancelOperation(token: String) {
-        PendingIntent.getBroadcast(context, 0, triggerIntent(token),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_NO_CREATE)?.let {
-            manager.cancel(it)
-            it.cancel()
-        }
-    }
+    fun schedule(): Boolean = engine.schedule()
 
-    fun schedule(): Boolean {
-        if (!exactAllowed() || !notificationsAllowed()) return false
-        cancel("idle")
-        val token = UUID.randomUUID().toString()
-        val whenMillis = System.currentTimeMillis() + 10_000
-        val operation = PendingIntent.getBroadcast(context, 0, triggerIntent(token), PendingIntent.FLAG_IMMUTABLE)
-        if (!prefs.edit().putString("token", token).putLong("planned", whenMillis)
-                .putString("state", "pending").commit()) {
-            operation.cancel()
-            return false
-        }
-        return try {
-            manager.setAlarmClock(AlarmManager.AlarmClockInfo(whenMillis, showIntent()), operation)
-            true
-        } catch (_: SecurityException) {
-            cancel("error")
-            false
-        }
-    }
+    fun cancelIfPending(): Boolean = engine.cancelIfPending()
 
-    fun cancel(state: String = "cancelled") {
-        val previous = prefs.getString("token", null)
-        prefs.edit().remove("token").putString("state", state).commit()
-        previous?.let(::cancelOperation)
-        notifications.cancel(NOTIFICATION_ID)
-    }
+    fun invalidateIfPermissionLost() = engine.invalidateIfPermissionLost()
 
-    fun invalidateIfPermissionLost() {
-        if (prefs.getString("state", null) == "pending" && !exactAllowed()) cancel("lost")
-    }
+    fun onExactAlarmPermissionChanged() = engine.onExactAlarmPermissionChanged()
 
-    fun receive(intent: Intent) {
-        val token = intent.data?.lastPathSegment ?: return
-        if (intent.action != ACTION || !TestTriggerPolicy.accepts(
-                prefs.getString("token", null), token, prefs.getString("state", null))) return
-        val planned = prefs.getLong("planned", 0)
-        val fired = System.currentTimeMillis()
-        // Consume before notification to prevent duplicate delivery of the same token.
-        if (!prefs.edit().remove("token").putString("state", "blocked").putLong("fired", fired).commit()) return
-        cancelOperation(token)
-        createChannel()
-        if (!notificationsAllowed()) return
-        try {
-            notifications.notify(NOTIFICATION_ID, buildNotification(planned, fired))
-            prefs.edit().putString("state", "fired").commit()
-        } catch (_: SecurityException) {
-            // Permission changed between check and notification.
-        }
-    }
+    fun receive(intent: Intent) = engine.receive(intent.action, intent.data?.lastPathSegment)
 
     @Suppress("DEPRECATION") // Notification.Builder without channel and priority are required on API 23–25.
     private fun buildNotification(planned: Long, fired: Long): Notification {
@@ -124,7 +198,6 @@ class TestAlarm(private val context: Context) {
 
     companion object {
         const val CHANNEL = "test_alarm"
-        private const val ACTION = "com.cisey.alarm.qa.TEST_TRIGGER"
         private const val NOTIFICATION_ID = 1
         fun format(time: Long): String = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(time))
     }

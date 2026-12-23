@@ -15,10 +15,28 @@ mkdir -p qa-output
   jarsigner -verify "$aab"
   permissions=$("$tools/aapt" dump permissions "$apk")
   echo "$permissions"
-  if echo "$permissions" | grep -E 'android.permission.(INTERNET|CAMERA|RECORD_AUDIO|ACCESS_FINE_LOCATION|ACCESS_COARSE_LOCATION|BODY_SENSORS)'; then
-    echo "Forbidden permission found"; exit 1
+  actual_perms=$(echo "$permissions" | grep -E '^uses-permission' | LC_ALL=C sort || true)
+  expected_perms=$(printf "%s\n" \
+    "uses-permission: name='android.permission.POST_NOTIFICATIONS'" \
+    "uses-permission: name='android.permission.SCHEDULE_EXACT_ALARM'" | LC_ALL=C sort)
+  if ! diff -u <(printf "%s\n" "$expected_perms") <(printf "%s\n" "$actual_perms"); then
+    echo "APK permission allowlist mismatch"; exit 1
   fi
-  echo "Size, signing and permission checks passed."
+  python3 - "$aab" <<'PYTHON'
+import re, sys, zipfile
+expected = {
+    "android.permission.POST_NOTIFICATIONS",
+    "android.permission.SCHEDULE_EXACT_ALARM",
+}
+with zipfile.ZipFile(sys.argv[1]) as z:
+    raw = z.read("base/manifest/AndroidManifest.xml").decode("latin1")
+found = set(re.findall(r"android\.permission\.[A-Z0-9_]+", raw))
+if found != expected:
+    print(f"AAB permission allowlist mismatch: expected={sorted(expected)} found={sorted(found)}")
+    sys.exit(1)
+print(f"AAB permission allowlist verified: {sorted(found)}")
+PYTHON
+  echo "Size, signing and strict permission allowlist checks passed."
 } | tee qa-output/build-report.txt
 cp "$apk" qa-output/alarm-stage1-qa.apk
 cp "$aab" qa-output/alarm-stage1-qa.aab

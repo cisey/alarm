@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -40,18 +41,25 @@ class MainActivity : Activity() {
         }
         binding.notificationButton.setOnClickListener {
             if (Build.VERSION.SDK_INT >= 33 &&
-                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED &&
-                !getPreferences(MODE_PRIVATE).getBoolean("asked", false)) {
-                getPreferences(MODE_PRIVATE).edit().putBoolean("asked", true).apply()
-                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
-            } else if (Build.VERSION.SDK_INT >= 33 && shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) {
-                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
+                !getPreferences(MODE_PRIVATE).getBoolean(PREF_ASKED_NOTIFICATIONS, false)
+            ) {
+                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_POST_NOTIFICATIONS)
+            } else if (Build.VERSION.SDK_INT >= 33 &&
+                shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+            ) {
+                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_POST_NOTIFICATIONS)
             } else if (Build.VERSION.SDK_INT >= 26) {
                 val manager = getSystemService(android.app.NotificationManager::class.java)
-                val action = if (manager.areNotificationsEnabled()) Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS
-                    else Settings.ACTION_APP_NOTIFICATION_SETTINGS
-                openSettings(Intent(action).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
-                    .putExtra(Settings.EXTRA_CHANNEL_ID, TestAlarm.CHANNEL))
+                val settingsIntent = if (manager.areNotificationsEnabled()) {
+                    Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                        .putExtra(Settings.EXTRA_CHANNEL_ID, TestAlarm.CHANNEL)
+                } else {
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                }
+                openSettings(settingsIntent)
             } else {
                 openSettings(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
             }
@@ -65,9 +73,27 @@ class MainActivity : Activity() {
             render()
         }
         binding.cancelButton.setOnClickListener {
-            alarm.cancel()
+            alarm.cancelIfPending()
             render()
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        render()
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_POST_NOTIFICATIONS && grantResults.isNotEmpty()) {
+            getPreferences(MODE_PRIVATE).edit().putBoolean(PREF_ASKED_NOTIFICATIONS, true).apply()
+        }
+        render()
     }
 
     @Suppress("DEPRECATION") // API 30–34 only: target 35+ already enforces edge-to-edge on Android 15+.
@@ -105,6 +131,7 @@ class MainActivity : Activity() {
         handler.removeCallbacks(refresh)
         refresh.run()
     }
+
     override fun onPause() {
         handler.removeCallbacks(refresh)
         super.onPause()
@@ -114,22 +141,38 @@ class MainActivity : Activity() {
         alarm.invalidateIfPermissionLost()
         val exact = alarm.exactAllowed()
         val notify = alarm.notificationsAllowed()
-        binding.exactStatus.text = getString(R.string.exact_permission) + ": " + getString(if (exact) R.string.allowed else R.string.blocked)
-        binding.notificationStatus.text = getString(R.string.notification_permission) + ": " + getString(if (notify) R.string.allowed else R.string.blocked)
-        binding.exactButton.isEnabled = !exact && Build.VERSION.SDK_INT >= 31
+        binding.exactStatus.text = getString(
+            R.string.permission_status,
+            getString(R.string.exact_permission),
+            getString(if (exact) R.string.allowed else R.string.blocked)
+        )
+        binding.notificationStatus.text = getString(
+            R.string.permission_status,
+            getString(R.string.notification_permission),
+            getString(if (notify) R.string.allowed else R.string.blocked)
+        )
+        binding.exactButton.isEnabled = !exact
         binding.notificationButton.isEnabled = !notify
         val prefs = alarm.prefs
         val planned = prefs.getLong("planned", 0)
-        val state = prefs.getString("state", "idle")
-        binding.cancelButton.isEnabled = state in listOf("pending", "fired", "blocked")
+        val state = prefs.getString("state", TestAlarmEngine.STATE_IDLE)
+        binding.cancelButton.isEnabled = state == TestAlarmEngine.STATE_PENDING
         binding.result.text = when (state) {
-            "pending" -> getString(if (System.currentTimeMillis() > planned) R.string.overdue else R.string.scheduled, TestAlarm.format(planned))
-            "cancelled" -> getString(R.string.cancelled)
-            "error" -> getString(R.string.schedule_failed)
-            "lost" -> getString(R.string.permission_lost)
-            "fired" -> getString(R.string.fired, TestAlarm.format(prefs.getLong("fired", 0)))
-            "blocked" -> getString(R.string.fired_blocked, TestAlarm.format(prefs.getLong("fired", 0)))
+            TestAlarmEngine.STATE_PENDING -> getString(
+                if (System.currentTimeMillis() > planned) R.string.overdue else R.string.scheduled,
+                TestAlarm.format(planned)
+            )
+            TestAlarmEngine.STATE_CANCELLED -> getString(R.string.cancelled)
+            TestAlarmEngine.STATE_ERROR -> getString(R.string.schedule_failed)
+            TestAlarmEngine.STATE_LOST -> getString(R.string.permission_lost)
+            TestAlarmEngine.STATE_FIRED -> getString(R.string.fired, TestAlarm.format(prefs.getLong("fired", 0)))
+            TestAlarmEngine.STATE_BLOCKED -> getString(R.string.fired_blocked, TestAlarm.format(prefs.getLong("fired", 0)))
             else -> getString(R.string.initial)
         }
+    }
+
+    companion object {
+        private const val REQ_POST_NOTIFICATIONS = 1
+        private const val PREF_ASKED_NOTIFICATIONS = "asked"
     }
 }

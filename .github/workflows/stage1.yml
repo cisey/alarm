@@ -1,5 +1,7 @@
 name: Alarm Stage 1 QA
 on:
+  push:
+    branches: [main]
   pull_request:
     branches: [main]
     types: [opened, reopened, synchronize, ready_for_review]
@@ -11,8 +13,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '17'
@@ -25,22 +27,48 @@ jobs:
         run: |
           python3 - <<'PYTHON'
           import pathlib, xml.etree.ElementTree as ET
-          reports = list(pathlib.Path("app/build/test-results/testDebugUnitTest").glob("TEST-*.xml"))
-          total = sum(int(ET.parse(p).getroot().get("tests", 0)) for p in reports)
-          print(f"Unit tests executed: {total}")
-          assert total >= 5, "Expected at least five unit tests"
+          reports = sorted(pathlib.Path("app/build/test-results/testDebugUnitTest").glob("TEST-*.xml"))
+          assert len(reports) > 0, "No JUnit XML reports found"
+          total = skipped = failures = errors = 0
+          for p in reports:
+              root = ET.parse(p).getroot()
+              total += int(root.get("tests", 0))
+              skipped += int(root.get("skipped", 0))
+              failures += int(root.get("failures", 0))
+              errors += int(root.get("errors", 0))
+          executed = total - skipped
+          print(f"Unit tests total={total}, executed={executed}, skipped={skipped}, failures={failures}, errors={errors}")
+          assert failures == 0 and errors == 0 and skipped == 0 and executed >= 21, (
+              f"Unexpected test results: total={total}, executed={executed}, skipped={skipped}, failures={failures}, errors={errors}"
+          )
           PYTHON
       - name: Verify artifacts
         run: bash scripts/verify-build.sh
       - name: Audit resolved Maven dependencies (OSV)
         run: python3 scripts/audit-dependencies.py
-      - uses: actions/upload-artifact@v4
+      - name: Upload diagnostic reports
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
+        with:
+          name: alarm-stage1-reports
+          path: |
+            qa-output/build-report.txt
+            qa-output/dependencies.txt
+            qa-output/dependency-audit.txt
+            app/build/test-results/testDebugUnitTest/
+            app/build/reports/lint-results-release.html
+          retention-days: 7
+          if-no-files-found: warn
+      - name: Upload verified QA package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: success()
         with:
           name: alarm-stage1-qa
           path: |
-            qa-output/
-            app/build/test-results/testDebugUnitTest/
-            app/build/reports/lint-results-release.html
+            qa-output/alarm-stage1-qa.apk
+            qa-output/alarm-stage1-qa.aab
+            qa-output/build-report.txt
+            qa-output/dependencies.txt
+            qa-output/dependency-audit.txt
           retention-days: 7
           if-no-files-found: error
