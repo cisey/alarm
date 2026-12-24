@@ -25,6 +25,7 @@ internal object AlarmSystem {
     private const val KEY_DUE_UTC = "scheduled_due_utc"
     private const val KEY_RINGING_ID = "ringing_alarm_id"
     private const val MISSED_NOTIFICATION_BASE_ID = 2000
+    private val COORDINATOR_LOCK = Any()
 
     fun coordinator(context: Context): AlarmCoordinator {
         val appContext = context.applicationContext
@@ -112,7 +113,8 @@ internal object AlarmSystem {
             stateStore = stateStore,
             gateway = gateway,
             nowMillis = System::currentTimeMillis,
-            nextToken = { UUID.randomUUID().toString() }
+            nextToken = { UUID.randomUUID().toString() },
+            lock = COORDINATOR_LOCK
         )
     }
 

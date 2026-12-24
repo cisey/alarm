@@ -329,4 +329,32 @@ class AlarmCoordinatorTest {
         assertNotNull(h.stateStore.state.scheduledToken)
         assertEquals(alarm.id, h.gateway.scheduled.last().third)
     }
+
+    @Test fun simultaneousDueAlarmsMergeDistinctNonBlankLabels() {
+        val h = Harness(time(2026, Calendar.MAY, 11, 6, 0))
+        h.coordinator.saveAndSchedule(AlarmEntry(hour = 7, minute = 0, label = "A"))
+        h.coordinator.saveAndSchedule(AlarmEntry(hour = 7, minute = 0, label = ""))
+        h.coordinator.saveAndSchedule(AlarmEntry(hour = 7, minute = 0, label = "A"))
+        h.coordinator.saveAndSchedule(AlarmEntry(hour = 7, minute = 0, label = "B"))
+        h.now = time(2026, Calendar.MAY, 11, 7, 0)
+
+        assertTrue(h.coordinator.onAlarmTriggered(AlarmCoordinator.ACTION_ALARM_TRIGGER, h.stateStore.state.scheduledToken))
+        assertEquals("A • B", h.gateway.started.single().label)
+    }
+
+    @Test fun savingEditedRingingAlarmStopsActiveRingingBeforeRescheduling() {
+        val h = Harness(time(2026, Calendar.MAY, 11, 6, 0))
+        val alarm = h.coordinator.saveAndSchedule(AlarmEntry(hour = 7, minute = 0, label = "Sabah"))
+        h.now = time(2026, Calendar.MAY, 11, 7, 0)
+        assertTrue(h.coordinator.onAlarmTriggered(AlarmCoordinator.ACTION_ALARM_TRIGGER, h.stateStore.state.scheduledToken))
+        assertEquals(alarm.id, h.stateStore.state.ringingAlarmId)
+
+        val edited = h.coordinator.saveAndSchedule(
+            alarm.copy(hour = 8, minute = 30, enabled = true, label = "Güncel")
+        )
+        assertEquals(0L, h.stateStore.state.ringingAlarmId)
+        assertEquals(1, h.gateway.stopCount)
+        assertEquals(time(2026, Calendar.MAY, 11, 8, 30), edited.nextTriggerUtc)
+        assertEquals(alarm.id, h.gateway.scheduled.last().third)
+    }
 }

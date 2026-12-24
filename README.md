@@ -1,26 +1,40 @@
 # Alarm
 
-Küçük, ücretsiz, reklamsız, çevrimdışı Android alarmı. Bu dal yalnızca Aşama 1 (bildirim ile test) içindir; gerçek uyandırma alarmı olarak kullanılmamalıdır.
+Son derece küçük boyutlu, ücretsiz, reklamsız ve çevrimdışı Android çalar saat uygulaması. Aşama 1–4 kodu tamamlandı; tüm PR'lar ürün yöneticisinin gerçek cihaz testleri ve açık onayı beklenene kadar **taslak (Draft)** kalır.
 
-## Kurulum
+## Kurulum (QA Test Paketi)
 
-- [CI test paketleri](https://github.com/cisey/alarm/actions): Aşama 1 dalının başarılı çalıştırmasındaki `alarm-stage1-qa` artifact'ını indir, ZIP içindeki `alarm-stage1-qa.apk` dosyasını aç. [Doğrulanmış yeşil QA arşivi](https://github.com/cisey/alarm/actions/runs/51424259264/artifacts/17701506305) (`alarm-stage1-qa`, `ac9df93`; raporlar: `alarm-stage1-reports` #17700542684).
-- Android 6.0+ (API 23–37) hedeflenir; kalan gerçek cihaz doğrulamaları bekleniyor.
-- QA APK'sı minify + shrink açık release derlemesidir; yalnız test için Android debug sertifikasıyla imzalanır. CI imzası her çalıştırmada değişebilir; yeni APK kurulamazsa eski QA sürümünü kaldırıp tekrar kur. Nihai dağıtım imzası değildir.
+- [Doğrulanmış yeşil final QA arşivi](https://github.com/cisey/alarm/actions/runs/51537643708/artifacts/17748201441) (`alarm-qa`, `ae5b5fe`, sürüm `1.0.0-qa`; raporlar: `alarm-qa-reports` #17746859534).
+- ZIP içindeki `alarm-qa.apk` dosyasını açıp kur. Önceki QA APK'sı farklı CI imzasıyla kuruluysa kaldırıp yeniden kur.
+- Android 6.0–17 (API 23–37) hedeflenir. **68.519 bayt APK**, **110.891 bayt AAB**, **INTERNET izni yok**.
+- QA sertifikası yalnız cihaz testi içindir; nihai dağıtım imzası değildir.
+
+## Özellikler (Aşama 1–4)
+
+- Kalıcı `SQLiteOpenHelper` alarm kaydı (Android 7+ cihaz korumalı depolama ile Direct Boot uyumlu).
+- `AlarmManager.setAlarmClock()` ve tek-sıradaki-alarm (`AlarmCoordinator`) mimarisi; benzersiz UUID `PendingIntent` koruması.
+- DST-güvenli tek seferlik ve haftanın günlerine göre tekrarlanan alarmlar.
+- `AlarmRingingService` (`mediaPlayback` ön plan servisi, `USAGE_ALARM`), otomatik yerleşik ses yedeği (`SynthesizedAlarmTone`), titreşim ve 30 saniyelik Yumuşak Uyandırma (`GentleWakeController`).
+- Kilit ekranı tam ekran alarm arayüzü (`AlarmAlertActivity`), geri tuşu kilidi, erteleme (5–30 dk) ve 10 dk otomatik susturma + kaçırılan alarm bildirimi.
+- Sistem zil sesi seçici (`ACTION_RINGTONE_PICKER`) + Direct Boot / yedek diyalog + canlı ses önizleme.
+- Yeniden başlatma, `LOCKED_BOOT_COMPLETED`, uygulama güncellemesi, saat/saat dilimi ve tam alarm izni değişikliklerinde otomatik uzlaştırma.
+
+## Yığılmış Taslak Pull Request'ler
+
+1. [PR #1 — Aşama 1](https://github.com/cisey/alarm/pull/1) (`asama-1` → `main`)
+2. [PR #2 — Aşama 2](https://github.com/cisey/alarm/pull/2) (`asama-2` → `asama-1`)
+3. [PR #3 — Aşama 3](https://github.com/cisey/alarm/pull/3) (`asama-3` → `asama-2`)
+4. [PR #4 — Aşama 4](https://github.com/cisey/alarm/pull/4) (`asama-4` → `asama-3`)
 
 ## Geliştirme
 
-JDK 17+, Android SDK 37.0, Build Tools 36.0.0, Gradle Wrapper 9.6.0 (`distributionSha256Sum` doğrulamalı), AGP 9.5.3, yerleşik Kotlin KGP 2.5.0. Android Studio'da depo kökünü aç.
+JDK 17+, Android SDK 37.0, Build Tools 36.0.0, Gradle Wrapper 9.6.0 (`distributionSha256Sum` doğrulamalı), AGP 9.5.3, yerleşik Kotlin KGP 2.5.0.
 
 ```sh
 ./gradlew :app:assembleRelease :app:bundleRelease :app:lintRelease :app:testDebugUnitTest :app:exportAuditDependencies
+bash scripts/verify-build.sh
 python3 scripts/audit-dependencies.py
 ```
 
-Çıktılar: `app/build/outputs/apk/release/` ve `app/build/outputs/bundle/release/`.
-
 - [Durum ve mimari](docs/STATUS.md)
-- [Cihaz QA adımları](docs/QA.md)
-- Main dalıyla birleştirme, Aşama 2 ve genel dağıtım ürün yöneticisinin cihaz onayı beklenmeden yapılmaz.
-
-[Taslak Aşama 1 PR](https://github.com/cisey/alarm/pull/1) — cihaz testi ve açık onay bekleniyor.
+- [Gerçek telefon QA listesi](docs/QA.md)

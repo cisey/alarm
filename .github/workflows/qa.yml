@@ -37,7 +37,7 @@ jobs:
               errors += int(root.get("errors", 0))
           executed = total - skipped
           print(f"Unit tests total={total}, executed={executed}, skipped={skipped}, failures={failures}, errors={errors}")
-          assert failures == 0 and errors == 0 and skipped == 0 and executed >= 42, (
+          assert failures == 0 and errors == 0 and skipped == 0 and executed >= 50, (
               f"Unexpected test results: total={total}, executed={executed}, skipped={skipped}, failures={failures}, errors={errors}"
           )
           PYTHON
