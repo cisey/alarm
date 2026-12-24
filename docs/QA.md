@@ -1,51 +1,33 @@
-# Aşama 1 — gerçek telefon QA
+# Nihai Gerçek Telefon QA Listesi (Sürüm `1.0.0-qa`)
 
-APK'yı indirip kur; gerekirse sadece indirdiğin dosyayı açan uygulama için geçici bilinmeyen kaynak izni ver. Bu sürüm sesli alarm değildir. Önceki QA APK'sı farklı CI imzasıyla kuruluysa kaldırıp yeni APK'yı kur.
+[Doğrulanmış yeşil final QA arşivi](https://github.com/cisey/alarm/actions/runs/51431431073/artifacts/17703123397) içindeki `alarm-qa.apk` dosyasını kur. Eski QA sürümü farklı CI imzasıyla kuruluysa kaldırıp yeniden kur.
 
 | No | Senaryo | Beklenen | Sonuç |
 |---|---|---|---|
-| 1 | İlk açılış, tam alarm izni kapalıyken 10 saniye düğmesine dokun | Kurulmaz; izin uyarısı | Bekliyor |
-| 2 | Tam alarm iznini aç, bildirim iznini reddet | Kurulmaz | Bekliyor |
-| 3 | İki izni aç, 10 saniye düğmesine dokun, ekranda kal | Yaklaşık 10 sn sonra tek bildirim ve tetiklenme saati; iptal düğmesi pasif kalır | Bekliyor |
-| 4 | Tekrar kur, hemen ekranı kilitle | Bildirim gelir; tekrar açınca sonuç görünür | Bekliyor |
-| 5 | Tekrar kur, Home ile çık | Bildirim gelir | Bekliyor |
-| 6 | Tekrar kur, son uygulamalar listesinden kaydır | Standart Android'de bildirim beklenir; üretici davranışını kaydet | Bekliyor |
-| 7 | Kur, 3 sn içinde iptal et, 15 sn bekle | Bildirim gelmez; iptal durumu | Bekliyor |
-| 8 | 3 sn arayla iki defa kur | İlk plan iptal, yalnız son dokunuştan yaklaşık 10 sn sonra bildirim | Bekliyor |
-| 9 | Kur, tam alarm iznini sistem ayarından kapatıp tekrar aç, uygulamaya dön | Eski test `"lost"` (geçersiz) olarak görünür; yeniden manuel kur | Bekliyor |
-| 10 | Bildirim kanalını kapat, tekrar kurmayı dene | Kurulmaz; izin uyarısı | Bekliyor |
-| 11 | Android 13+ cihazda bildirim izni penceresini Geri ile kapat, düğmeye tekrar bas | Ayarlara atlamadan izin penceresi tekrar açılır | Bekliyor |
-| 12 | Uygulama açıkken gelen bildirime dokun, Geri'ye bas | Çift `MainActivity` açılmadan mevcut ekrana dönülür | Bekliyor |
+| 1 | İlk açılış ve izin kartı | Eksik izinler (tam alarm, bildirim, Android 14+ tam ekran) uyarı kartında görünür; izinler açılınca uyarı kartı kaybolur | Bekliyor |
+| 2 | Alarm sesi sıfırken ana ekran | Sarı alarm sesi sıfır uyarısı görünür | Bekliyor |
+| 3 | `+ Yeni alarm` ile 1 dk sonraya alarm kurma | `AlarmEditActivity` açılır, saat varsayılan `+1 dk` gelir; kaydedince geri sayım Toast'ı ve ana listede kart görünür | Bekliyor |
+| 4 | Kilitli ekranda alarm tetiklenmesi | Ekran uyanır, `AlarmAlertActivity` kilit ekranında açılır, ses ve titreşim başlar; Geri tuşu alarmı kapatmaz | Bekliyor |
+| 5 | Yumuşak uyandırma (Gentle Wake) | Ses kısık başlayıp 30 sn içinde kademeli yükselir | Bekliyor |
+| 6 | Erteleme (kilit ekranı + bildirim) | `Ertele` düğmesi sesi durdurur, kartta `Ertelendi • HH:mm` görünür ve seçilen süre sonunda tekrar çalar | Bekliyor |
+| 7 | Tekrarlanan alarm (Pzt–Cum vb.) | Gün çipleri seçilir; alarm kapatıldığında silinmez/kapanmaz, sonraki uygun güne ilerler | Bekliyor |
+| 8 | Zil sesi seçici ve önizleme | `Ses seç` sistem seçicisini açar; `Sesi önizle` sesi çalar ve `Önizlemeyi durdur` / ekrandan çıkışta durur | Bekliyor |
+| 9 | Sessiz + titreşim kapalı uyarısı | Kaydet'te kullanıcıya uyarı Toast'ı gösterilir | Bekliyor |
+| 10 | Home / Son Uygulamalar sonrası alarm | Standart Android'de alarm zamanında çalar (üretici pil kısıtı davranışını not et) | Bekliyor |
+| 11 | Düzenleme, aç/kapa ve silme | Mevcut alarm kartına dokunup etiket/saat değişebilir; Switch açıp kapatır; `Alarmı sil` kaydı siler (çalıyorsa susturur) | Bekliyor |
+| 12 | Yeniden başlatma ve Direct Boot | Alarm kurulu iken telefonu yeniden başlat; kilit açılmadan veya açıldıktan sonra alarm korunur; 2 dk'dan eski kapalı kalınan alarm için kaçırılan bildirimi gelir | Bekliyor |
+| 13 | Saat dilimi / saat değişikliği | Sistem saati değişince aktif tekrarlanan alarmların sıradaki tetiklenmesi yeniden hesaplanır | Bekliyor |
+| 14 | 10 dakika otomatik susturma | Yanıt verilmeyen alarm 10 dk sonra susar ve sessize alındı bildirimi bırakır | Bekliyor |
+| 15 | Tam alarm izni kapat-aç | İzin kapatıldığında alarm kaydı SQLite'ta silinmez; izin tekrar verilince otomatik yeniden planlanır | Bekliyor |
+| 16 | TalkBack ve dokunma hedefleri | Tüm düğme/Switch/gün çiplerinde en az 48dp dokunma alanı ve anlaşılır sesli etiket okunur | Bekliyor |
 
-Her denemede cihaz markası/modeli, Android sürümü, planlanan/tetiklenen saat ve bildirim görünüp görünmediğini kaydet. 10 sn testi derin Doze'u ispatlamaz; özel Doze ve reboot testleri sonraki aşamalarda yapılacak. Zorla durdurma normal uygulamadan çıkışla aynı değildir. Android 6–12 cihazlarda uygulanamayan izin adımlarını N/A olarak işaretle. (Android 6.0 cihaz varsa bildirimleri uygulama ayarlarından kapatıp durumun `Kapalı` göründüğünü ayrıca doğrula.)
+Her denemede cihaz markası/modeli, Android sürümü ve gözlenen sonucu kaydet. Android 6–13 cihazlarda uygulanamayan izin adımlarını N/A olarak işaretle.
 
-## Kabul
-- Açık ekran, ekran kapalı, Home ve iptal başarılı olmalı.
-- Reddedilen izinle yanlış başarı mesajı çıkmamalı.
-- Tekrardan planlama eski bildirimi tetiklememeli.
-- Tetiklenmiş alarmın sonucu iptal düğmesiyle ezilememeli.
-- APK/AAB ayrı ayrı 3.000.000 bayttan küçük ve imzalı olmalı; APK ve AAB izin beyaz listesinde yalnız `SCHEDULE_EXACT_ALARM` ve `POST_NOTIFICATIONS` olmalı.
-- PM onayı alınmadan Aşama 2 veya `main` ile birleştirme yok.
-
-## CI kanıtı — 23 Aralık 2026 (`ac9df93`)
-- PR CI: https://github.com/cisey/alarm/actions/runs/51424259264 (**Başarılı / Yeşil**, 1 dk 49 sn)
-- 21 JVM birim testi: **21 geçti**, `0` atlanan, `0` hata, `0` başarısız (`TestTriggerPolicyTest`: 5, `TestAlarmEngineTest`: 16).
-- Android Lint: **0 hata, 0 uyarı** (`warningsAsErrors = true`).
-- Release, imza ve kesin 2-izin beyaz listesi (APK + AAB) başarılı; APK **24.870 bayt**, AAB **31.635 bayt**.
+## CI Kanıtı — 23 Aralık 2026 (`7995227`)
+- PR CI: https://github.com/cisey/alarm/actions/runs/51431431073 (**Başarılı / Yeşil**)
+- 52/52 JVM birim testi (`0` atlanan, `0` hata, `0` başarısız); Android Lint **0 hata, 0 uyarı**.
+- APK **66.586 bayt**, AAB **107.134 bayt**, 8 izinli APK/AAB beyaz listesi geçti (`INTERNET` yok).
 - OSV: **117** koordinat (`RUNTIME: 4`, `TEST: 6`, `BUILDSCRIPT: 112`) — **0 bulgu**.
-- [Doğrulanmış test arşivi](https://github.com/cisey/alarm/actions/runs/51424259264/artifacts/17701506305) — ZIP içinde `alarm-stage1-qa.apk`.
 
-## Önceki PM cihaz testi — 23 Aralık 2026 (`0fc1428` APK ile ara sonuç)
-
-| Senaryo (8 maddelik kısa liste) | PM bildirimi |
-|---|---|
-| APK kurulumu ve açılış | Başarılı (`0fc1428`) |
-| Tam alarm izni kapalıyken kurma | Bekliyor |
-| İki iznin açılması | Başarılı (`0fc1428`) |
-| Ekran açıkken 10 saniyelik alarm | Başarılı (`0fc1428`) |
-| Kilit ekranında alarm | Başarılı (`0fc1428`) |
-| Uygulamadan çıktıktan sonra alarm | Başarılı (`0fc1428`, çıkış yöntemi belirtilmedi) |
-| Süresi dolmadan iptal | Başarılı (`0fc1428`) |
-| Arka arkaya iki kurulumda yalnız sonuncusunun tetiklenmesi | Bekliyor |
-
-Not: Yukarıdaki 6/8 sonuç `0fc1428` paketine aittir. Güncellenen yeşil CI QA APK'sı (`ac9df93` / yeni düzeltme paketi) ile kalan 2 senaryo ve yeni davranışların (`pending`-only iptal, kapat-aç izin değişikliği, `singleTop`) gerçek cihazda doğrulanması beklenmektedir. Birleştirme, yayın ve Aşama 2 için PM onayı henüz yoktur.
+## Önceki Ara Test Kaydı (`0fc1428` Aşama 1 APK)
+- PM, eski bildirim-yalnız Aşama 1 APK'sı ile 8 kısa senaryonun 6'sını başarılı olarak bildirmişti. Nihai `1.0.0-qa` paketiyle yukarıdaki kapsamlı liste doğrulandıktan sonra PR #1–#4 sırayla birleştirilebilir.
