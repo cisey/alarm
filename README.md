@@ -4,9 +4,9 @@ Son derece küçük boyutlu, ücretsiz, reklamsız ve çevrimdışı Android ça
 
 ## Kurulum (QA Test Paketi)
 
-- [Doğrulanmış yeşil final QA arşivi](https://github.com/cisey/alarm/actions/runs/51431431073/artifacts/17703123397) (`alarm-qa`, `7995227`, sürüm `1.0.0-qa`; raporlar: `alarm-qa-reports` #17703952331).
+- [Doğrulanmış yeşil final QA arşivi](https://github.com/cisey/alarm/actions/runs/51537643708/artifacts/17748201441) (`alarm-qa`, `ae5b5fe`, sürüm `1.0.0-qa`; raporlar: `alarm-qa-reports` #17746859534).
 - ZIP içindeki `alarm-qa.apk` dosyasını açıp kur. Önceki QA APK'sı farklı CI imzasıyla kuruluysa kaldırıp yeniden kur.
-- Android 6.0–17 (API 23–37) hedeflenir. **66.586 bayt APK**, **107.134 bayt AAB**, **INTERNET izni yok**.
+- Android 6.0–17 (API 23–37) hedeflenir. **68.519 bayt APK**, **110.891 bayt AAB**, **INTERNET izni yok**.
 - QA sertifikası yalnız cihaz testi içindir; nihai dağıtım imzası değildir.
 
 ## Özellikler (Aşama 1–4)
