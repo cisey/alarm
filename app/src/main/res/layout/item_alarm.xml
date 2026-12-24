@@ -4,7 +4,8 @@
     android:background="@drawable/bg_card"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:padding="16dp">
+    android:paddingStart="0dp"
+    android:paddingEnd="16dp">
 
     <LinearLayout
         android:id="@+id/alarmDetailsArea"
@@ -16,8 +17,10 @@
         android:focusable="true"
         android:minHeight="56dp"
         android:orientation="vertical"
-        android:paddingStart="0dp"
-        android:paddingEnd="12dp">
+        android:paddingStart="16dp"
+        android:paddingTop="16dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="16dp">
 
         <TextView
             android:id="@+id/alarmTimeText"

@@ -1,6 +1,7 @@
 package com.cisey.alarm
 
 import android.app.Activity
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowInsets
@@ -50,6 +51,13 @@ class AlarmAlertActivity : Activity() {
             finish()
         }
         RingingStateRegistry.addListener(ringListener)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        configureLockScreen()
+        RingingStateRegistry.current?.let(::bindInfo)
     }
 
     override fun onDestroy() {

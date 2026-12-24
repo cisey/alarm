@@ -88,6 +88,26 @@ class AlarmEditActivity : Activity() {
             binding.deleteAlarmButton.visibility = View.GONE
         }
 
+        if (savedInstanceState != null && savedInstanceState.containsKey(STATE_HOUR)) {
+            editingId = savedInstanceState.getLong(STATE_EDITING_ID, editingId)
+            binding.timePicker.hour = savedInstanceState.getInt(STATE_HOUR)
+            binding.timePicker.minute = savedInstanceState.getInt(STATE_MINUTE)
+            daysMask = savedInstanceState.getInt(STATE_DAYS_MASK, daysMask)
+            binding.labelInput.setText(savedInstanceState.getString(STATE_LABEL, ""))
+            selectedRingtoneUri = if (savedInstanceState.getBoolean(STATE_HAS_RINGTONE_URI, false)) {
+                savedInstanceState.getString(STATE_RINGTONE_URI)
+            } else {
+                null
+            }
+            binding.vibrateSwitch.isChecked = savedInstanceState.getBoolean(STATE_VIBRATE, true)
+            binding.gentleWakeSwitch.isChecked = savedInstanceState.getBoolean(STATE_GENTLE_WAKE, true)
+            snoozeMinutes = savedInstanceState.getInt(STATE_SNOOZE_MINUTES, AlarmEntry.DEFAULT_SNOOZE_MINUTES)
+            binding.editHeading.text = getString(
+                if (editingId > 0L) R.string.edit_alarm_title else R.string.new_alarm_title
+            )
+            binding.deleteAlarmButton.visibility = if (editingId > 0L) View.VISIBLE else View.GONE
+        }
+
         dayChips.forEachIndexed { index, chip ->
             chip.setOnClickListener {
                 daysMask = DaysOfWeek.toggle(daysMask, index)
@@ -123,6 +143,20 @@ class AlarmEditActivity : Activity() {
             }
             finish()
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putLong(STATE_EDITING_ID, editingId)
+        outState.putInt(STATE_HOUR, binding.timePicker.hour)
+        outState.putInt(STATE_MINUTE, binding.timePicker.minute)
+        outState.putInt(STATE_DAYS_MASK, daysMask)
+        outState.putString(STATE_LABEL, binding.labelInput.text.toString())
+        outState.putBoolean(STATE_HAS_RINGTONE_URI, selectedRingtoneUri != null)
+        outState.putString(STATE_RINGTONE_URI, selectedRingtoneUri)
+        outState.putBoolean(STATE_VIBRATE, binding.vibrateSwitch.isChecked)
+        outState.putBoolean(STATE_GENTLE_WAKE, binding.gentleWakeSwitch.isChecked)
+        outState.putInt(STATE_SNOOZE_MINUTES, snoozeMinutes)
     }
 
     override fun onPause() {
@@ -261,7 +295,11 @@ class AlarmEditActivity : Activity() {
             snoozeMinutes = snoozeMinutes
         )
         val saved = coordinator.saveAndSchedule(entry)
-        val message = if (saved.enabled && saved.nextTriggerUtc > 0L) {
+        val (message, duration) = if (!saved.enabled || saved.nextTriggerUtc <= 0L) {
+            getString(R.string.alarm_saved_disabled) to Toast.LENGTH_SHORT
+        } else if (!AlarmSystem.canScheduleExactAlarms(this)) {
+            getString(R.string.alarm_saved_needs_exact_permission) to Toast.LENGTH_LONG
+        } else {
             val parts = NextAlarmFormatter.computeCountdown(saved.nextTriggerUtc, System.currentTimeMillis())
             val countdown = when {
                 parts.lessThanOneMinute -> getString(R.string.countdown_less_than_min)
@@ -271,11 +309,9 @@ class AlarmEditActivity : Activity() {
                 parts.hours > 0 -> getString(R.string.countdown_hours, parts.hours)
                 else -> getString(R.string.countdown_minutes, parts.minutes)
             }
-            getString(R.string.alarm_saved_countdown, countdown)
-        } else {
-            getString(R.string.alarm_saved_disabled)
+            getString(R.string.alarm_saved_countdown, countdown) to Toast.LENGTH_SHORT
         }
-        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, message, duration).show()
         finish()
     }
 
@@ -346,5 +382,15 @@ class AlarmEditActivity : Activity() {
         const val EXTRA_ALARM_ID = "alarm_id"
         private const val REQ_RINGTONE = 301
         private val SNOOZE_OPTIONS = listOf(5, 10, 15, 20, 30)
+        private const val STATE_EDITING_ID = "state_editing_id"
+        private const val STATE_HOUR = "state_hour"
+        private const val STATE_MINUTE = "state_minute"
+        private const val STATE_DAYS_MASK = "state_days_mask"
+        private const val STATE_LABEL = "state_label"
+        private const val STATE_HAS_RINGTONE_URI = "state_has_ringtone_uri"
+        private const val STATE_RINGTONE_URI = "state_ringtone_uri"
+        private const val STATE_VIBRATE = "state_vibrate"
+        private const val STATE_GENTLE_WAKE = "state_gentle_wake"
+        private const val STATE_SNOOZE_MINUTES = "state_snooze_minutes"
     }
 }

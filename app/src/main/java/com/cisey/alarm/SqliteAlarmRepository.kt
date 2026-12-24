@@ -5,7 +5,7 @@ import android.content.Context
 import android.database.Cursor
 
 internal class SqliteAlarmRepository(context: Context) : AlarmRepository {
-    private val dbHelper = AlarmDatabaseHelper(context)
+    private val dbHelper = AlarmDatabaseHelper.getInstance(context)
 
     override fun listAll(): List<AlarmEntry> {
         val db = dbHelper.readableDatabase

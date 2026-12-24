@@ -62,6 +62,8 @@
     <string name="delete_alarm">Alarmı sil</string>
     <string name="alarm_saved_countdown">Alarm kuruldu: %1$s</string>
     <string name="alarm_saved_disabled">Alarm kapalı olarak kaydedildi.</string>
+    <string name="next_alarm_waiting_permission">Tam alarm izni bekleniyor (%1$s)</string>
+    <string name="alarm_saved_needs_exact_permission">Alarm kaydedildi. Çalması için tam alarm iznini açın.</string>
     <string name="silent_and_no_vibration_warning">Uyarı: Ses sessiz ve titreşim kapalı.</string>
     <string name="open_exact">Tam alarm iznini aç</string>
     <string name="open_notifications">Bildirim iznini aç</string>

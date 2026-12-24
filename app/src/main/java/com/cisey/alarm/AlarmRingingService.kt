@@ -29,6 +29,7 @@ class AlarmRingingService : Service() {
         if (current != null) {
             postMissedNotification(current.label)
         }
+        AlarmSystem.coordinator(this).dismissRinging(notifyStopService = false)
         stopRinging()
     }
 
@@ -65,6 +66,7 @@ class AlarmRingingService : Service() {
                 return START_NOT_STICKY
             }
             else -> {
+                AlarmSystem.coordinator(this).dismissRinging(notifyStopService = false)
                 stopRinging()
                 return START_NOT_STICKY
             }
@@ -292,6 +294,9 @@ class AlarmRingingService : Service() {
                 }
                 true
             } catch (_: IllegalStateException) {
+                AlarmWakeLock.release()
+                false
+            } catch (_: SecurityException) {
                 AlarmWakeLock.release()
                 false
             }

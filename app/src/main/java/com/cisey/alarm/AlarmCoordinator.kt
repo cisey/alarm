@@ -41,18 +41,23 @@ internal class AlarmCoordinator(
     private val gateway: SchedulerGateway,
     private val nowMillis: () -> Long,
     private val timeZoneProvider: () -> TimeZone = TimeZone::getDefault,
-    private val nextToken: () -> String
+    private val nextToken: () -> String,
+    private val lock: Any = Any()
 ) {
-    fun listAlarms(): List<AlarmEntry> = repository.listAll()
-
-    fun getAlarm(id: Long): AlarmEntry? = repository.getById(id)
-
-    fun nextScheduledAlarm(): AlarmEntry? {
-        val alarms = repository.listAll().filter { it.enabled && it.effectiveDueUtc() > 0L }
-        return alarms.minByOrNull { it.effectiveDueUtc() }
+    fun listAlarms(): List<AlarmEntry> = synchronized(lock) {
+        repository.listAll()
     }
 
-    fun saveAndSchedule(draft: AlarmEntry): AlarmEntry {
+    fun getAlarm(id: Long): AlarmEntry? = synchronized(lock) {
+        repository.getById(id)
+    }
+
+    fun nextScheduledAlarm(): AlarmEntry? = synchronized(lock) {
+        val alarms = repository.listAll().filter { it.enabled && it.effectiveDueUtc() > 0L }
+        alarms.minByOrNull { it.effectiveDueUtc() }
+    }
+
+    fun saveAndSchedule(draft: AlarmEntry): AlarmEntry = synchronized(lock) {
         val now = nowMillis()
         val tz = timeZoneProvider()
         val next = if (draft.enabled) {
@@ -69,14 +74,14 @@ internal class AlarmCoordinator(
             )
         )
         val savedId = repository.save(prepared)
-        if (!prepared.enabled && stateStore.read().ringingAlarmId == savedId) {
+        if (stateStore.read().ringingAlarmId == savedId) {
             dismissRinging()
         }
         reconcile(ReconcileReason.USER_EDIT)
-        return prepared.copy(id = savedId)
+        prepared.copy(id = savedId)
     }
 
-    fun setEnabled(id: Long, enabled: Boolean): Boolean {
+    fun setEnabled(id: Long, enabled: Boolean): Boolean = synchronized(lock) {
         val existing = repository.getById(id) ?: return false
         val now = nowMillis()
         val tz = timeZoneProvider()
@@ -96,10 +101,10 @@ internal class AlarmCoordinator(
             dismissRinging()
         }
         reconcile(ReconcileReason.USER_EDIT)
-        return true
+        true
     }
 
-    fun delete(id: Long): Boolean {
+    fun delete(id: Long): Boolean = synchronized(lock) {
         val deleted = repository.delete(id)
         if (deleted && stateStore.read().ringingAlarmId == id) {
             dismissRinging()
@@ -107,10 +112,10 @@ internal class AlarmCoordinator(
         if (deleted) {
             reconcile(ReconcileReason.USER_EDIT)
         }
-        return deleted
+        deleted
     }
 
-    fun onAlarmTriggered(action: String?, receivedToken: String?): Boolean {
+    fun onAlarmTriggered(action: String?, receivedToken: String?): Boolean = synchronized(lock) {
         if (action != ACTION_ALARM_TRIGGER) return false
         val currentState = stateStore.read()
         val expectedState = if (currentState.scheduledToken != null) "pending" else null
@@ -152,7 +157,10 @@ internal class AlarmCoordinator(
         }
         repository.replaceAll(updated)
 
-        val primary = dueAlarms.first()
+        val mergedLabel = dueAlarms.mapNotNull { it.label.takeIf(String::isNotBlank) }
+            .distinct()
+            .joinToString(" • ")
+        val primary = dueAlarms.first().copy(label = mergedLabel)
         stateStore.save(
             stateStore.read().copy(
                 scheduledToken = null,
@@ -166,14 +174,14 @@ internal class AlarmCoordinator(
             stateStore.save(stateStore.read().copy(ringingAlarmId = 0L))
         }
         scheduleNextAlarm()
-        return true
+        true
     }
 
     fun snoozeRinging(
         alarmIdOverride: Long = 0L,
         snoozeMinutesOverride: Int? = null,
         notifyStopService: Boolean = true
-    ): Boolean {
+    ): Boolean = synchronized(lock) {
         val state = stateStore.read()
         val targetId = if (alarmIdOverride > 0L) alarmIdOverride else state.ringingAlarmId
         val alarm = repository.getById(targetId)
@@ -202,10 +210,10 @@ internal class AlarmCoordinator(
             gateway.stopRinging()
         }
         scheduleNextAlarm()
-        return true
+        true
     }
 
-    fun dismissRinging(notifyStopService: Boolean = true) {
+    fun dismissRinging(notifyStopService: Boolean = true) = synchronized(lock) {
         val state = stateStore.read()
         if (state.ringingAlarmId != 0L) {
             stateStore.save(state.copy(ringingAlarmId = 0L))
@@ -215,7 +223,7 @@ internal class AlarmCoordinator(
         }
     }
 
-    fun reconcile(reason: ReconcileReason) {
+    fun reconcile(reason: ReconcileReason) = synchronized(lock) {
         val now = nowMillis()
         val tz = timeZoneProvider()
         val all = repository.listAll()

@@ -8,8 +8,8 @@ import android.database.sqlite.SQLiteOpenHelper
  * Lightweight SQLiteOpenHelper database placed in device-protected storage (API 24+)
  * so alarms remain readable and schedulable before the user unlocks after reboot.
  */
-internal class AlarmDatabaseHelper(context: Context) : SQLiteOpenHelper(
-    context.applicationContext.deviceStorageContext(),
+internal class AlarmDatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(
+    context,
     DATABASE_NAME,
     null,
     DATABASE_VERSION
@@ -43,6 +43,16 @@ internal class AlarmDatabaseHelper(context: Context) : SQLiteOpenHelper(
     }
 
     companion object {
+        @Volatile
+        private var instance: AlarmDatabaseHelper? = null
+
+        fun getInstance(context: Context): AlarmDatabaseHelper =
+            instance ?: synchronized(this) {
+                instance ?: AlarmDatabaseHelper(
+                    context.applicationContext.deviceStorageContext()
+                ).also { instance = it }
+            }
+
         const val DATABASE_NAME = "alarms.db"
         const val DATABASE_VERSION = 1
         const val TABLE_ALARMS = "alarms"

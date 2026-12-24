@@ -212,8 +212,15 @@ class MainActivity : Activity() {
                 getString(R.string.am_label),
                 getString(R.string.pm_label)
             )
-            getString(R.string.next_alarm_summary, clock, formatCountdown(due, now))
+            if (exact) {
+                binding.nextAlarmText.setTextColor(getColor(R.color.text_secondary))
+                getString(R.string.next_alarm_summary, clock, formatCountdown(due, now))
+            } else {
+                binding.nextAlarmText.setTextColor(getColor(R.color.text_warning))
+                getString(R.string.next_alarm_waiting_permission, clock)
+            }
         } else {
+            binding.nextAlarmText.setTextColor(getColor(R.color.text_secondary))
             getString(R.string.next_alarm_none)
         }
 
