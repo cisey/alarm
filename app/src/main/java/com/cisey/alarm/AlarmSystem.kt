@@ -33,6 +33,14 @@ internal object AlarmSystem {
     private const val KEY_PLAN_FAILED = "plan_failed"
     private const val MISSED_NOTIFICATION_BASE_ID = 2000
     private val COORDINATOR_LOCK = Any()
+    @Volatile private var liveRingingToken: String? = null
+
+    /** True only if no newer handoff owns the process-wide wake lock. */
+    fun clearRingingSession(token: String?): Boolean = synchronized(COORDINATOR_LOCK) {
+        if (liveRingingToken != null && liveRingingToken != token) return false
+        liveRingingToken = null
+        true
+    }
 
     fun coordinator(context: Context): AlarmCoordinator {
         val appContext = context.applicationContext
@@ -106,8 +114,9 @@ internal object AlarmSystem {
                 }
             }
 
-            override fun startRinging(alarm: AlarmEntry, sessionToken: String, memberCount: Int): Boolean =
-                AlarmRingingService.startRinging(
+            override fun startRinging(alarm: AlarmEntry, sessionToken: String, memberCount: Int): Boolean {
+                liveRingingToken = sessionToken
+                val started = AlarmRingingService.startRinging(
                     context = appContext,
                     alarmId = alarm.id,
                     label = alarm.label,
@@ -118,8 +127,14 @@ internal object AlarmSystem {
                     sessionToken = sessionToken,
                     memberCount = memberCount
                 )
+                if (!started) clearRingingSession(sessionToken)
+                return started
+            }
+
+            override fun ownsRingingSession(token: String): Boolean = liveRingingToken == token
 
             override fun stopRinging() {
+                liveRingingToken = null
                 appContext.stopService(Intent(appContext, AlarmRingingService::class.java))
             }
 

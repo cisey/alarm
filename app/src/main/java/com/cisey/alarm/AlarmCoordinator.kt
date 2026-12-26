@@ -27,6 +27,7 @@ internal interface SchedulerGateway {
     fun setAlarmClock(token: String, triggerAtUtc: Long, alarmId: Long)
     fun cancelAlarmClock(token: String)
     fun startRinging(alarm: AlarmEntry, sessionToken: String, memberCount: Int): Boolean
+    fun ownsRingingSession(token: String): Boolean
     fun stopRinging()
     fun notifyMissedAlarms(missed: List<AlarmEntry>)
 }
@@ -110,7 +111,7 @@ internal class AlarmCoordinator(
     /** Token unique to a ringing session, NOT an alarm definition id. */
     fun isRingingSession(token: String?): Boolean = synchronized(lock) {
         val state = stateStore.read()
-        token != null && token == state.ringingSessionToken && state.activeIds().isNotEmpty()
+        token != null && token == state.ringingSessionToken && state.activeIds().isNotEmpty() && gateway.ownsRingingSession(token)
     }
 
     fun onAlarmTriggered(action: String?, receivedToken: String?): Boolean = synchronized(lock) {
@@ -158,7 +159,11 @@ internal class AlarmCoordinator(
             scheduleNextAlarm(minTriggerUtc = now + 60_000L)
             return false
         }
-        val members = (state.activeIds().mapNotNull(repository::getById) + due).distinctBy { it.id }
+        // Persistent ids alone are not evidence that the old service survived
+        // a process death or package update. Merge only a live/pending handoff.
+        val live = state.ringingSessionToken?.let(gateway::ownsRingingSession) == true
+        val previousMembers = if (live) state.activeIds().mapNotNull(repository::getById) else emptyList()
+        val members = (previousMembers + due).distinctBy { it.id }
         val started = startSession(members, receivedToken)
         scheduleNextAlarm()
         started
@@ -196,6 +201,10 @@ internal class AlarmCoordinator(
     private fun removeRingingMember(id: Long) {
         val state = stateStore.read()
         if (id !in state.activeIds()) return
+        if (state.ringingSessionToken?.let(gateway::ownsRingingSession) != true) {
+            stateStore.save(state.withoutRing())
+            return
+        }
         val remaining = state.activeIds().filterNot { it == id }.mapNotNull(repository::getById)
         if (remaining.isEmpty()) dismissRinging() else startSession(remaining, nextToken())
     }
@@ -205,7 +214,7 @@ internal class AlarmCoordinator(
         val state = stateStore.read()
         if (sessionToken != null && sessionToken != state.ringingSessionToken) return false
         val members = state.activeIds().mapNotNull(repository::getById)
-        if (members.isEmpty() || state.ringingSessionToken == null) return false
+        if (members.isEmpty() || state.ringingSessionToken == null || !gateway.ownsRingingSession(state.ringingSessionToken)) return false
         val now = nowMillis()
         val elapsed = elapsedMillis()
         val boot = bootCount()
@@ -232,7 +241,7 @@ internal class AlarmCoordinator(
 
     fun dismissRinging(sessionToken: String? = null, notifyStopService: Boolean = true): Boolean = synchronized(lock) {
         val state = stateStore.read()
-        if (sessionToken != null && sessionToken != state.ringingSessionToken) return false
+        if (sessionToken != null && (sessionToken != state.ringingSessionToken || !gateway.ownsRingingSession(sessionToken))) return false
         if (state.activeIds().isEmpty() || !stateStore.save(state.withoutRing())) return false
         if (notifyStopService) gateway.stopRinging()
         true

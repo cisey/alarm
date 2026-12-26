@@ -57,6 +57,7 @@ class AlarmCoordinatorTest {
         val active = mutableMapOf<String, Long>()
         val memberCounts = mutableListOf<Int>()
         val sessionTokens = mutableListOf<String>()
+        var liveToken: String? = null
         val scheduled = mutableListOf<Triple<String, Long, Long>>()
         val cancelled = mutableListOf<String>()
         val started = mutableListOf<AlarmEntry>()
@@ -78,9 +79,13 @@ class AlarmCoordinatorTest {
             started += alarm
             memberCounts += memberCount
             sessionTokens += sessionToken
+            liveToken = sessionToken
             return true
         }
+        override fun ownsRingingSession(token: String): Boolean = token == liveToken
+
         override fun stopRinging() {
+            liveToken = null
             stopCount++
         }
         override fun notifyMissedAlarms(missed: List<AlarmEntry>) {
@@ -554,5 +559,20 @@ class AlarmCoordinatorTest {
         assertTrue(h.coordinator.onAlarmTriggered(AlarmCoordinator.ACTION_ALARM_TRIGGER, h.stateStore.state.scheduledToken))
         assertTrue(h.gateway.started.single().label.length <= 180)
         assertEquals(ids.toSet(), h.stateStore.state.activeIds().toSet())
+    }
+
+    @Test fun stalePersistedSessionAfterProcessDeathIsNotMergedIntoNewAlarm() {
+        val h = Harness(time(2026, Calendar.MAY, 11, 6, 0))
+        val first = h.saveAlarm(AlarmEntry(hour = 7, minute = 0, label = "Old"))
+        val second = h.saveAlarm(AlarmEntry(hour = 7, minute = 1, label = "New"))
+        h.now = time(2026, Calendar.MAY, 11, 7, 0)
+        h.coordinator.onAlarmTriggered(AlarmCoordinator.ACTION_ALARM_TRIGGER, h.stateStore.state.scheduledToken)
+        assertEquals(listOf(first.id), h.stateStore.state.activeIds())
+        // State prefs survive process death; the live service handoff does not.
+        h.gateway.liveToken = null
+        h.now = time(2026, Calendar.MAY, 11, 7, 1)
+        assertTrue(h.coordinator.onAlarmTriggered(AlarmCoordinator.ACTION_ALARM_TRIGGER, h.stateStore.state.scheduledToken))
+        assertEquals(listOf(second.id), h.stateStore.state.activeIds())
+        assertEquals("New", h.gateway.started.last().label)
     }
 }

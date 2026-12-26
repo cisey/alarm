@@ -25,6 +25,7 @@ class AlarmRingingService : Service() {
     private lateinit var notifications: NotificationManager
     private lateinit var klaxon: AlarmKlaxon
     private val handler = Handler(Looper.getMainLooper())
+    private var ownedSessionToken: String? = null
 
     private val autoSilenceRunnable = Runnable {
         val current = RingingStateRegistry.current
@@ -98,8 +99,8 @@ class AlarmRingingService : Service() {
     override fun onDestroy() {
         handler.removeCallbacks(autoSilenceRunnable)
         klaxon.stop()
-        RingingStateRegistry.update(null)
-        AlarmWakeLock.release()
+        if (RingingStateRegistry.current?.sessionToken == ownedSessionToken) RingingStateRegistry.update(null)
+        if (AlarmSystem.clearRingingSession(ownedSessionToken)) AlarmWakeLock.release()
         super.onDestroy()
     }
 
@@ -113,6 +114,7 @@ class AlarmRingingService : Service() {
         sessionToken: String,
         memberCount: Int
     ) {
+        ownedSessionToken = sessionToken
         AlarmWakeLock.acquire(this)
         ensureChannels()
         val info = ActiveRingInfo(alarmId, label, snoozeMinutes, gentleWake, vibrate, sessionToken, memberCount)
@@ -145,14 +147,15 @@ class AlarmRingingService : Service() {
     private fun stopRinging() {
         handler.removeCallbacks(autoSilenceRunnable)
         klaxon.stop()
-        RingingStateRegistry.update(null)
+        if (RingingStateRegistry.current?.sessionToken == ownedSessionToken) RingingStateRegistry.update(null)
+        val releaseLock = AlarmSystem.clearRingingSession(ownedSessionToken)
         if (Build.VERSION.SDK_INT >= 24) {
             stopForeground(STOP_FOREGROUND_REMOVE)
         } else {
             @Suppress("DEPRECATION")
             stopForeground(true)
         }
-        AlarmWakeLock.release()
+        if (releaseLock) AlarmWakeLock.release()
         stopSelf()
     }
 
