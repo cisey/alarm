@@ -14,8 +14,8 @@ class AlarmInitReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val reason = when (intent.action) {
             Intent.ACTION_LOCKED_BOOT_COMPLETED,
-            Intent.ACTION_BOOT_COMPLETED,
-            Intent.ACTION_MY_PACKAGE_REPLACED -> ReconcileReason.BOOT
+            Intent.ACTION_BOOT_COMPLETED -> ReconcileReason.BOOT
+            Intent.ACTION_MY_PACKAGE_REPLACED -> ReconcileReason.APP_REPLACED
             Intent.ACTION_TIME_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED -> ReconcileReason.TIME_CHANGED
             AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED -> {

@@ -40,11 +40,14 @@ internal data class AlarmEntry(
     val gentleWake: Boolean = true,
     val snoozeMinutes: Int = DEFAULT_SNOOZE_MINUTES,
     val nextTriggerUtc: Long = 0L,
-    val snoozeUntilUtc: Long = 0L
+    val snoozeUntilUtc: Long = 0L,
+    val snoozeElapsedDeadline: Long = 0L,
+    val snoozeBootCount: Int = -1
 ) {
     fun effectiveDueUtc(): Long = if (snoozeUntilUtc > 0L) snoozeUntilUtc else nextTriggerUtc
 
     companion object {
+        const val SILENT_URI = "silent"
         const val DEFAULT_SNOOZE_MINUTES = 10
         const val MIN_SNOOZE_MINUTES = 1
         const val MAX_SNOOZE_MINUTES = 120

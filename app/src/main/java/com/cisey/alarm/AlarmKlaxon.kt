@@ -17,6 +17,11 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.Settings
 import java.io.IOException
+import java.util.concurrent.Future
+import java.util.concurrent.SynchronousQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.RejectedExecutionException
 
 /**
  * Plays looping USAGE_ALARM audio (with automatic synthesized fallback), vibration, and Gentle Wake.
@@ -39,6 +44,10 @@ internal class AlarmKlaxon(context: Context) {
     private var rampStartElapsed = 0L
     private var gentleWakeEnabled = false
     private var running = false
+    private var generation = 0
+    private var prepareJob: Future<*>? = null
+    private var prepareTimeout: Runnable? = null
+    private var warning: () -> Unit = {}
 
     private val rampRunnable = object : Runnable {
         override fun run() {
@@ -60,32 +69,31 @@ internal class AlarmKlaxon(context: Context) {
         ringtoneUri: String?,
         vibrate: Boolean,
         gentleWake: Boolean,
-        withVibration: Boolean = vibrate
+        withVibration: Boolean = vibrate,
+        onAudioWarning: () -> Unit = {}
     ) {
         stop()
         running = true
         gentleWakeEnabled = gentleWake
         rampStartElapsed = SystemClock.elapsedRealtime()
-        val initialVolume = GentleWakeController.volumeAt(
-            elapsedMillis = 0L,
-            rampDurationMillis = GentleWakeController.DEFAULT_RAMP_MILLIS,
-            enabled = gentleWake
-        )
-
+        warning = onAudioWarning
+        // Vibration and controls begin immediately even if the selected provider stalls.
+        if (withVibration) startVibration()
         if (ringtoneUri != SILENT_URI) {
-            requestFocus()
-            startAudio(ringtoneUri, initialVolume)
-            if (gentleWake) {
-                handler.postDelayed(rampRunnable, GentleWakeController.STEP_INTERVAL_MILLIS)
-            }
-        }
-        if (withVibration) {
-            startVibration()
+            if (!requestFocus()) warning()
+            startAudio(ringtoneUri)
+            if (gentleWake) handler.postDelayed(rampRunnable, GentleWakeController.STEP_INTERVAL_MILLIS)
         }
     }
 
     fun stop() {
         running = false
+        generation++
+        prepareTimeout?.let(handler::removeCallbacks)
+        prepareTimeout = null
+        prepareJob?.cancel(true)
+        prepareJob = null
+        warning = {}
         handler.removeCallbacks(rampRunnable)
         player?.let {
             try {
@@ -110,16 +118,59 @@ internal class AlarmKlaxon(context: Context) {
         abandonFocus()
     }
 
-    private fun startAudio(ringtoneUri: String?, initialVolume: Float) {
+    private fun currentVolume(): Float = GentleWakeController.volumeAt(
+        SystemClock.elapsedRealtime() - rampStartElapsed, enabled = gentleWakeEnabled
+    )
+
+    private fun startAudio(ringtoneUri: String?) {
         if (ringtoneUri == SynthesizedAlarmTone.SYNTH_URI) {
-            startFallbackTone(initialVolume)
+            startFallbackTone(currentVolume())
             return
         }
-        val candidates = buildCandidateUris(ringtoneUri)
-        for (uri in candidates) {
-            if (tryStartMediaPlayer(uri, initialVolume)) return
+        val ticket = generation
+        // Provider lookup, setDataSource, and prepare may all block. Use a bounded
+        // daemon pool; a timed-out provider cannot block the UI or grow unbounded threads.
+        val timeout = Runnable {
+            if (running && generation == ticket && player == null) {
+                generation++ // invalidate a late completion from the worker
+                prepareJob?.cancel(true)
+                prepareJob = null
+                prepareTimeout = null
+                startFallbackTone(currentVolume())
+            }
         }
-        startFallbackTone(initialVolume)
+        prepareTimeout = timeout
+        handler.postDelayed(timeout, PREPARE_TIMEOUT_MILLIS)
+        try {
+            prepareJob = AUDIO_WORKERS.submit {
+                var prepared: MediaPlayer? = null
+                try {
+                    for (uri in buildCandidateUris(ringtoneUri)) {
+                        if (Thread.currentThread().isInterrupted) break
+                        prepared = prepareMediaPlayer(uri)
+                        if (prepared != null) break
+                    }
+                } catch (_: RuntimeException) {
+                    // Device/provider failure: use the local fallback.
+                }
+                val result = prepared
+                handler.post {
+                    if (!running || generation != ticket) {
+                        result?.release()
+                    } else {
+                        handler.removeCallbacks(timeout)
+                        prepareTimeout = null
+                        prepareJob = null
+                        if (result == null) startFallbackTone(currentVolume())
+                        else activatePlayer(result)
+                    }
+                }
+            }
+        } catch (_: RejectedExecutionException) {
+            handler.removeCallbacks(timeout)
+            prepareTimeout = null
+            startFallbackTone(currentVolume())
+        }
     }
 
     private fun buildCandidateUris(customUri: String?): List<Uri> {
@@ -134,41 +185,41 @@ internal class AlarmKlaxon(context: Context) {
         return list.distinct()
     }
 
-    private fun tryStartMediaPlayer(uri: Uri, initialVolume: Float): Boolean {
+    private fun prepareMediaPlayer(uri: Uri): MediaPlayer? {
         val mediaPlayer = MediaPlayer()
         return try {
             mediaPlayer.setAudioAttributes(alarmAttributes)
             mediaPlayer.setDataSource(appContext, uri)
             mediaPlayer.isLooping = true
+            mediaPlayer.prepare()
+            mediaPlayer
+        } catch (_: IOException) {
+            mediaPlayer.release()
+            null
+        } catch (_: RuntimeException) {
+            mediaPlayer.release()
+            null
+        }
+    }
+
+    private fun activatePlayer(mediaPlayer: MediaPlayer) {
+        try {
             mediaPlayer.setOnErrorListener { failed, _, _ ->
-                failed.release()
                 if (player === failed) {
                     player = null
-                    if (running) {
-                        val elapsed = SystemClock.elapsedRealtime() - rampStartElapsed
-                        val vol = GentleWakeController.volumeAt(elapsed, enabled = gentleWakeEnabled)
-                        startFallbackTone(vol)
-                    }
+                    failed.release()
+                    if (running) startFallbackTone(currentVolume())
                 }
                 true
             }
-            mediaPlayer.prepare()
-            mediaPlayer.setVolume(initialVolume, initialVolume)
-            mediaPlayer.start()
+            val volume = currentVolume()
+            mediaPlayer.setVolume(volume, volume)
             player = mediaPlayer
-            true
-        } catch (_: IOException) {
+            mediaPlayer.start()
+        } catch (_: RuntimeException) {
+            player = null
             mediaPlayer.release()
-            false
-        } catch (_: SecurityException) {
-            mediaPlayer.release()
-            false
-        } catch (_: IllegalArgumentException) {
-            mediaPlayer.release()
-            false
-        } catch (_: IllegalStateException) {
-            mediaPlayer.release()
-            false
+            if (running) startFallbackTone(currentVolume())
         }
     }
 
@@ -176,6 +227,9 @@ internal class AlarmKlaxon(context: Context) {
         val fallback = SynthesizedAlarmTone(alarmAttributes)
         if (fallback.start(initialVolume)) {
             synthTone = fallback
+        } else {
+            fallback.stop()
+            warning()
         }
     }
 
@@ -221,8 +275,8 @@ internal class AlarmKlaxon(context: Context) {
             appContext.getSystemService(Vibrator::class.java)
         }
 
-    private fun requestFocus() {
-        val manager = audioManager ?: return
+    private fun requestFocus(): Boolean {
+        val manager = audioManager ?: return false
         if (Build.VERSION.SDK_INT >= 26) {
             val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
                 .setAudioAttributes(alarmAttributes)
@@ -230,14 +284,14 @@ internal class AlarmKlaxon(context: Context) {
                 .setOnAudioFocusChangeListener { }
                 .build()
             focusRequest = request
-            manager.requestAudioFocus(request)
+            return manager.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         } else {
             @Suppress("DEPRECATION")
-            manager.requestAudioFocus(
+            return manager.requestAudioFocus(
                 null,
                 AudioManager.STREAM_ALARM,
                 AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE
-            )
+            ) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         }
     }
 
@@ -253,6 +307,10 @@ internal class AlarmKlaxon(context: Context) {
     }
 
     companion object {
-        const val SILENT_URI = "silent"
+        const val SILENT_URI = AlarmEntry.SILENT_URI
+        private const val PREPARE_TIMEOUT_MILLIS = 3_000L
+        private val AUDIO_WORKERS = ThreadPoolExecutor(
+            0, 2, 30L, TimeUnit.SECONDS, SynchronousQueue()
+        ) { task -> Thread(task, "alarm-audio-prepare").apply { isDaemon = true } }
     }
 }

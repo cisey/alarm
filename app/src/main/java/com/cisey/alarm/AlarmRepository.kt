@@ -6,5 +6,6 @@ internal interface AlarmRepository {
     fun getById(id: Long): AlarmEntry?
     fun save(entry: AlarmEntry): Long
     fun delete(id: Long): Boolean
-    fun replaceAll(entries: List<AlarmEntry>)
+    /** True only when all rows were updated atomically. */
+    fun replaceAll(entries: List<AlarmEntry>): Boolean
 }

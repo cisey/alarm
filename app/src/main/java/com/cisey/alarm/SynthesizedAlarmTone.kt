@@ -18,6 +18,7 @@ internal class SynthesizedAlarmTone(private val audioAttributes: AudioAttributes
         stop()
         val samples = generateLoopSamples()
         val bufferBytes = samples.size * 2
+        var candidate: AudioTrack? = null
         return try {
             val format = AudioFormat.Builder()
                 .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
@@ -31,15 +32,13 @@ internal class SynthesizedAlarmTone(private val audioAttributes: AudioAttributes
                 AudioTrack.MODE_STATIC,
                 AudioManager.AUDIO_SESSION_ID_GENERATE
             )
+            candidate = audioTrack
             val written = audioTrack.write(samples, 0, samples.size)
-            if (written <= 0) {
-                audioTrack.release()
-                return false
-            }
-            audioTrack.setLoopPoints(0, samples.size, -1)
-            audioTrack.setVolume(initialVolume.coerceIn(0f, 1f))
+            if (written != samples.size || audioTrack.setLoopPoints(0, samples.size, -1) != AudioTrack.SUCCESS ||
+                audioTrack.setVolume(initialVolume.coerceIn(0f, 1f)) != AudioTrack.SUCCESS) return false
             audioTrack.play()
             track = audioTrack
+            candidate = null
             true
         } catch (_: IllegalArgumentException) {
             false
@@ -47,6 +46,8 @@ internal class SynthesizedAlarmTone(private val audioAttributes: AudioAttributes
             false
         } catch (_: UnsupportedOperationException) {
             false
+        } finally {
+            candidate?.release()
         }
     }
 

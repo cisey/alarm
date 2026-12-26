@@ -145,6 +145,16 @@
             android:visibility="gone" />
 
         <Button
+            android:id="@+id/retryScheduleButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:minHeight="48dp"
+            android:text="@string/retry_schedule"
+            android:textAllCaps="false"
+            android:visibility="gone" />
+
+        <Button
             android:id="@+id/fullScreenButton"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

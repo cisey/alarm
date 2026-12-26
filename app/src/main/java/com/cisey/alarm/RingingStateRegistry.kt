@@ -7,7 +7,9 @@ internal data class ActiveRingInfo(
     val label: String,
     val snoozeMinutes: Int,
     val gentleWake: Boolean,
-    val vibrate: Boolean
+    val vibrate: Boolean,
+    val sessionToken: String,
+    val memberCount: Int
 )
 
 /** In-process observable state for active ringing, keeping Alert/Main UI synchronized with the service. */

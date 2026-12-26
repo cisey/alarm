@@ -2,12 +2,12 @@
 
 Son derece küçük boyutlu, ücretsiz, reklamsız ve çevrimdışı Android çalar saat uygulaması. Aşama 1–4 kodu tamamlandı; tüm PR'lar ürün yöneticisinin gerçek cihaz testleri ve açık onayı beklenene kadar **taslak (Draft)** kalır.
 
-## Kurulum (QA Test Paketi)
+## Kurulum (Denetim sonrası QA paketi)
 
-- [Doğrulanmış yeşil final QA arşivi](https://github.com/cisey/alarm/actions/runs/51537643708/artifacts/17748201441) (`alarm-qa`, `ae5b5fe`, sürüm `1.0.0-qa`; raporlar: `alarm-qa-reports` #17746859534).
-- ZIP içindeki `alarm-qa.apk` dosyasını açıp kur. Önceki QA APK'sı farklı CI imzasıyla kuruluysa kaldırıp yeniden kur.
-- Android 6.0–17 (API 23–37) hedeflenir. **68.519 bayt APK**, **110.891 bayt AAB**, **INTERNET izni yok**.
-- QA sertifikası yalnız cihaz testi içindir; nihai dağıtım imzası değildir.
+- Bu dalın **1.0.1-qa** adayını yalnız [Alarm QA Actions](https://github.com/cisey/alarm/actions/workflows/qa.yml) içindeki bu PR'a ait başarılı çalışmanın `alarm-qa` arşivinden alın. `build-report.txt` içindeki Git commit/tree ve APK SHA-256 adayla eşleşmeli.
+- ZIP içindeki `alarm-qa.apk` yalnız cihaz testi içindir. Önceki QA APK'sı farklı CI imzasıyla kuruluysa mevcut alarm verilerini silmeden aynı imzayla yeniden derleme gerekir; kaldırma işlemi verileri siler.
+- Android API 23–37 hedefi, APK/AAB <3.000.000 bayt, 8 izin beyaz listesi ve INTERNET olmaması korunur. Bu sürümün boyutu ve test sonuçları kendi CI raporundan alınır.
+- Ara aşama paketleri bağımsız güncel QA adayı değildir. Yeni fiziksel cihaz testleri ve açık Cihan onayı olmadan hiçbir PR birleşmeyecek.
 
 ## Özellikler (Aşama 1–4)
 
@@ -38,3 +38,4 @@ python3 scripts/audit-dependencies.py
 
 - [Durum ve mimari](docs/STATUS.md)
 - [Gerçek telefon QA listesi](docs/QA.md)
+- [Denetim bulguları ve kabul koşulları](docs/AUDIT_FIXES.md)
