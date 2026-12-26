@@ -22,6 +22,8 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;36.0.0"
       - name: Build signed QA release, lint and local unit tests
         run: bash gradlew --no-daemon :app:assembleRelease :app:bundleRelease :app:lintRelease :app:testDebugUnitTest :app:exportAuditDependencies
+      - name: Verify audit SQL and resource regressions
+        run: python3 scripts/test-audit-regressions.py
       - name: Confirm unit tests executed
         run: |
           python3 - <<'PYTHON'

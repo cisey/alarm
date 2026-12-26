@@ -524,7 +524,7 @@ class AlarmCoordinatorTest {
         h.now += 2 * 60_000L
         h.coordinator.reconcile(ReconcileReason.BOOT)
         assertEquals(until, h.repo.getById(alarm.id)!!.snoozeUntilUtc)
-        assertEquals(0L, h.repo.getById(alarm.id)!!.snoozeElapsedDeadline)
+        assertEquals(h.now + h.elapsedOffset + 8 * 60_000L, h.repo.getById(alarm.id)!!.snoozeElapsedDeadline)
         h.now = until + 3 * 60_000L
         h.coordinator.reconcile(ReconcileReason.TIME_CHANGED)
         assertFalse(h.repo.getById(alarm.id)!!.enabled)
@@ -545,5 +545,14 @@ class AlarmCoordinatorTest {
         assertEquals(1, h.gateway.started.size)
         assertEquals(h.now + 8 * 60_000L, h.repo.getById(alarm.id)!!.snoozeUntilUtc)
         assertEquals(h.now + 8 * 60_000L, h.gateway.scheduled.last().second)
+    }
+
+    @Test fun combinedTitleIsBoundedWithoutDroppingMemberIds() {
+        val h = Harness(time(2026, Calendar.MAY, 11, 6, 0))
+        val ids = (1..12).map { n -> h.saveAlarm(AlarmEntry(hour = 7, minute = 0, label = "$n".repeat(60))).id }
+        h.now = time(2026, Calendar.MAY, 11, 7, 0)
+        assertTrue(h.coordinator.onAlarmTriggered(AlarmCoordinator.ACTION_ALARM_TRIGGER, h.stateStore.state.scheduledToken))
+        assertTrue(h.gateway.started.single().label.length <= 180)
+        assertEquals(ids.toSet(), h.stateStore.state.activeIds().toSet())
     }
 }

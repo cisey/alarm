@@ -169,8 +169,13 @@ internal class AlarmCoordinator(
         // Audible alarm always wins over silent regardless of insertion order.
         val audible = members.filter { it.ringtoneUri != AlarmEntry.SILENT_URI }
         val primary = (audible.ifEmpty { members }).first()
+        val labels = members.asSequence().mapNotNull { it.label.takeIf(String::isNotBlank) }.distinct().take(5).toList()
+        val joined = labels.take(4).joinToString(" • ")
+        // Keep the Intent/notification bounded; every member's full label is in SQLite.
+        val combinedLabel = if (joined.length > MAX_RING_LABEL || labels.size > 4)
+            joined.take(MAX_RING_LABEL - 1) + "…" else joined
         val combined = primary.copy(
-            label = members.mapNotNull { it.label.takeIf(String::isNotBlank) }.distinct().joinToString(" \u2022 "),
+            label = combinedLabel,
             vibrate = members.any { it.vibrate },
             gentleWake = audible.isNotEmpty() && audible.all { it.gentleWake }
         )
@@ -243,14 +248,17 @@ internal class AlarmCoordinator(
         for (alarm in repository.listAll().filter { it.enabled }) {
             var updated = alarm
             if (alarm.snoozeUntilUtc > 0L) {
-                val sameBoot = alarm.snoozeElapsedDeadline > 0L && reason != ReconcileReason.BOOT &&
-                    (alarm.snoozeBootCount == boot)
+                val sameBoot = alarm.snoozeElapsedDeadline > 0L && alarm.snoozeBootCount == boot &&
+                    (reason != ReconcileReason.BOOT || boot >= 0)
                 // Reboot uses the persisted UTC deadline; a same-boot wall clock jump does not extend snooze.
                 val effective = if (sameBoot) now + alarm.snoozeElapsedDeadline - elapsed else alarm.snoozeUntilUtc
                 updated = alarm.copy(
                     snoozeUntilUtc = effective.coerceAtLeast(1L),
-                    snoozeElapsedDeadline = if (sameBoot) alarm.snoozeElapsedDeadline else 0L,
-                    snoozeBootCount = if (sameBoot) alarm.snoozeBootCount else -1
+                    // After reboot, anchor the remaining UTC duration to the new
+                    // monotonic clock so subsequent same-boot jumps still preserve it.
+                    snoozeElapsedDeadline = if (sameBoot) alarm.snoozeElapsedDeadline else
+                        if (effective > now) elapsed + (effective - now) else 0L,
+                    snoozeBootCount = boot
                 )
                 if (reason == ReconcileReason.TIME_CHANGED && DaysOfWeek.isRepeating(alarm.daysMask)) {
                     updated = updated.copy(nextTriggerUtc = nextRegular(alarm, now))
@@ -260,7 +268,7 @@ internal class AlarmCoordinator(
                     updated = missedUpdate(alarm, now)
                 } else if (effective <= now && reason in setOf(ReconcileReason.BOOT, ReconcileReason.TIME_CHANGED, ReconcileReason.APP_REPLACED)) {
                     updated = updated.copy(snoozeUntilUtc = now + 1_000L,
-                        snoozeElapsedDeadline = if (sameBoot) elapsed + 1_000L else 0L)
+                        snoozeElapsedDeadline = elapsed + 1_000L)
                 }
             } else {
                 val due = alarm.effectiveDueUtc()
@@ -349,5 +357,6 @@ internal class AlarmCoordinator(
         const val ACTION_ALARM_TRIGGER = "com.cisey.alarm.action.ALARM_TRIGGER"
         const val TRIGGER_TOLERANCE_MILLIS = 1_000L
         const val STALE_GRACE_MILLIS = 2 * 60_000L
+        private const val MAX_RING_LABEL = 180
     }
 }

@@ -56,7 +56,12 @@ class AlarmRingingService : Service() {
                     val success = if (intent.action == ACTION_DISMISS) coordinator.dismissRinging(token, notifyStopService = false)
                         else coordinator.snoozeRinging(token, notifyStopService = false)
                     if (success) stopRinging()
-                    else Toast.makeText(this, R.string.ringing_action_failed, Toast.LENGTH_LONG).show()
+                    else RingingStateRegistry.current?.let { info ->
+                        try {
+                            notifications.notify(RINGING_NOTIFICATION_ID, buildRingingNotification(info, actionFailed = true))
+                        } catch (_: SecurityException) { /* Permission revoked. */ }
+                        Toast.makeText(this, R.string.ringing_action_failed, Toast.LENGTH_LONG).show()
+                    }
                 } else if (RingingStateRegistry.current == null) {
                     stopSelfResult(startId)
                 }
@@ -179,7 +184,7 @@ class AlarmRingingService : Service() {
     }
 
     @Suppress("DEPRECATION") // Non-channel Notification.Builder + priority required on API 23–25.
-    private fun buildRingingNotification(info: ActiveRingInfo, audioWarning: Boolean = false): Notification {
+    private fun buildRingingNotification(info: ActiveRingInfo, audioWarning: Boolean = false, actionFailed: Boolean = false): Notification {
         val alertIntent = Intent(this, AlarmAlertActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION)
         val fullScreenPi = PendingIntent.getActivity(
@@ -201,7 +206,9 @@ class AlarmRingingService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val title = if (info.label.isNotBlank()) info.label else getString(R.string.alarm_ringing_title)
-        val body = if (audioWarning) {
+        val body = if (actionFailed) {
+            getString(R.string.ringing_action_failed)
+        } else if (audioWarning) {
             getString(R.string.audio_warning)
         } else if (info.gentleWake) {
             getString(R.string.alarm_ringing_gentle_body)
