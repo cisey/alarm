@@ -39,16 +39,11 @@ class AlarmAlertActivity : Activity() {
 
         binding.snoozeButton.setOnClickListener {
             val current = RingingStateRegistry.current
-            AlarmRingingService.snooze(
-                this,
-                current?.alarmId ?: 0L,
-                current?.snoozeMinutes ?: AlarmEntry.DEFAULT_SNOOZE_MINUTES
-            )
-            finish()
+            AlarmRingingService.snooze(this, current?.sessionToken)
+            // The listener closes the window only after the service actually stops.
         }
         binding.dismissButton.setOnClickListener {
-            AlarmRingingService.dismiss(this)
-            finish()
+            AlarmRingingService.dismiss(this, RingingStateRegistry.current?.sessionToken)
         }
         RingingStateRegistry.addListener(ringListener)
     }
@@ -77,7 +72,8 @@ class AlarmAlertActivity : Activity() {
             if (info.vibrate) add(getString(R.string.vibration))
         }.joinToString(" • ")
         binding.alertSubtitle.text = mode.ifBlank { getString(R.string.alarm_ringing_body) }
-        binding.snoozeButton.text = getString(R.string.snooze_minutes, info.snoozeMinutes)
+        binding.snoozeButton.text = if (info.memberCount > 1)
+            getString(R.string.snooze_all) else getString(R.string.snooze_minutes, info.snoozeMinutes)
     }
 
     private fun configureLockScreen() {

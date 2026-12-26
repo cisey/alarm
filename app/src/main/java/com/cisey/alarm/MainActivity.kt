@@ -61,7 +61,11 @@ class MainActivity : Activity() {
                 )
             },
             onToggle = { alarm, enabled ->
-                coordinator.setEnabled(alarm.id, enabled)
+                if (!coordinator.setEnabled(alarm.id, enabled)) {
+                    Toast.makeText(this, R.string.alarm_save_failed, Toast.LENGTH_LONG).show()
+                } else if (coordinator.scheduleStatus() == ScheduleOutcome.FAILED) {
+                    Toast.makeText(this, R.string.alarm_saved_schedule_failed, Toast.LENGTH_LONG).show()
+                }
                 render()
             }
         )
@@ -101,6 +105,13 @@ class MainActivity : Activity() {
                 openSettings(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
             }
         }
+        binding.retryScheduleButton.setOnClickListener {
+            val outcome = coordinator.reconcile(ReconcileReason.APP_OPEN)
+            if (outcome == ScheduleOutcome.FAILED || outcome == ScheduleOutcome.STORAGE_ERROR) {
+                Toast.makeText(this, R.string.alarm_saved_schedule_failed, Toast.LENGTH_LONG).show()
+            }
+            render()
+        }
         binding.fullScreenButton.setOnClickListener {
             if (Build.VERSION.SDK_INT >= 34) {
                 openSettings(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:$packageName")))
@@ -108,15 +119,11 @@ class MainActivity : Activity() {
         }
         binding.snoozeRingingButton.setOnClickListener {
             val current = RingingStateRegistry.current
-            AlarmRingingService.snooze(
-                this,
-                current?.alarmId ?: 0L,
-                current?.snoozeMinutes ?: AlarmEntry.DEFAULT_SNOOZE_MINUTES
-            )
+            AlarmRingingService.snooze(this, current?.sessionToken)
             render()
         }
         binding.stopRingingButton.setOnClickListener {
-            AlarmRingingService.dismiss(this)
+            AlarmRingingService.dismiss(this, RingingStateRegistry.current?.sessionToken)
             render()
         }
     }
@@ -184,20 +191,25 @@ class MainActivity : Activity() {
     private fun render() {
         val exact = AlarmSystem.canScheduleExactAlarms(this)
         val notify = AlarmSystem.notificationsAllowed(this)
+        val channelLow = AlarmSystem.ringingChannelLow(this)
+        val planFailed = coordinator.scheduleStatus() == ScheduleOutcome.FAILED
         val fullScreen = AlarmSystem.canUseFullScreenIntent(this)
         val muted = audioManager.getStreamVolume(AudioManager.STREAM_ALARM) == 0
 
         binding.exactButton.visibility = if (exact) View.GONE else View.VISIBLE
-        binding.notificationButton.visibility = if (notify) View.GONE else View.VISIBLE
+        binding.notificationButton.visibility = if (notify && !channelLow) View.GONE else View.VISIBLE
+        binding.notificationButton.setText(if (channelLow) R.string.open_high_importance else R.string.open_notifications)
+        binding.retryScheduleButton.visibility = if (planFailed) View.VISIBLE else View.GONE
         binding.fullScreenButton.visibility = if (fullScreen) View.GONE else View.VISIBLE
         binding.volumeWarning.visibility = if (muted) View.VISIBLE else View.GONE
-        binding.setupCard.visibility = if (!exact || !notify || !fullScreen || muted) View.VISIBLE else View.GONE
+        binding.setupCard.visibility = if (!exact || !notify || channelLow || !fullScreen || muted || planFailed) View.VISIBLE else View.GONE
 
         val ringing = RingingStateRegistry.current
         binding.ringingBanner.visibility = if (ringing != null) View.VISIBLE else View.GONE
         if (ringing != null) {
             binding.ringingBannerTitle.text = ringing.label.ifBlank { getString(R.string.alarm_ringing_title) }
-            binding.snoozeRingingButton.text = getString(R.string.snooze_minutes, ringing.snoozeMinutes)
+            binding.snoozeRingingButton.text = if (ringing.memberCount > 1)
+                getString(R.string.snooze_all) else getString(R.string.snooze_minutes, ringing.snoozeMinutes)
         }
 
         val now = System.currentTimeMillis()
@@ -212,9 +224,12 @@ class MainActivity : Activity() {
                 getString(R.string.am_label),
                 getString(R.string.pm_label)
             )
-            if (exact) {
+            if (exact && !planFailed) {
                 binding.nextAlarmText.setTextColor(getColor(R.color.text_secondary))
                 getString(R.string.next_alarm_summary, clock, formatCountdown(due, now))
+            } else if (exact) {
+                binding.nextAlarmText.setTextColor(getColor(R.color.text_warning))
+                getString(R.string.next_alarm_schedule_failed, clock)
             } else {
                 binding.nextAlarmText.setTextColor(getColor(R.color.text_warning))
                 getString(R.string.next_alarm_waiting_permission, clock)

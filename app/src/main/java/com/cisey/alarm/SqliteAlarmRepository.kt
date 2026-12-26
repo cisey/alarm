@@ -3,6 +3,7 @@ package com.cisey.alarm
 import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
+import android.database.sqlite.SQLiteException
 
 internal class SqliteAlarmRepository(context: Context) : AlarmRepository {
     private val dbHelper = AlarmDatabaseHelper.getInstance(context)
@@ -43,49 +44,55 @@ internal class SqliteAlarmRepository(context: Context) : AlarmRepository {
         }
     }
 
-    override fun save(entry: AlarmEntry): Long {
+    override fun save(entry: AlarmEntry): Long = try {
         val db = dbHelper.writableDatabase
         val values = entry.toContentValues()
-        return if (entry.id > 0L) {
-            db.update(
+        if (entry.id > 0L) {
+            val count = db.update(
                 AlarmDatabaseHelper.TABLE_ALARMS,
                 values,
                 "${AlarmDatabaseHelper.COL_ID} = ?",
                 arrayOf(entry.id.toString())
             )
-            entry.id
+            if (count == 1) entry.id else -1L
         } else {
             db.insert(AlarmDatabaseHelper.TABLE_ALARMS, null, values)
         }
+    } catch (_: SQLiteException) {
+        -1L
     }
 
     override fun delete(id: Long): Boolean {
         if (id <= 0L) return false
-        val db = dbHelper.writableDatabase
-        return db.delete(
-            AlarmDatabaseHelper.TABLE_ALARMS,
-            "${AlarmDatabaseHelper.COL_ID} = ?",
-            arrayOf(id.toString())
-        ) > 0
+        return try {
+            dbHelper.writableDatabase.delete(
+                AlarmDatabaseHelper.TABLE_ALARMS,
+                "${AlarmDatabaseHelper.COL_ID} = ?",
+                arrayOf(id.toString())
+            ) == 1
+        } catch (_: SQLiteException) { false }
     }
 
-    override fun replaceAll(entries: List<AlarmEntry>) {
-        if (entries.isEmpty()) return
-        val db = dbHelper.writableDatabase
-        db.beginTransaction()
-        try {
-            for (entry in entries) {
-                db.update(
-                    AlarmDatabaseHelper.TABLE_ALARMS,
-                    entry.toContentValues(),
-                    "${AlarmDatabaseHelper.COL_ID} = ?",
-                    arrayOf(entry.id.toString())
-                )
-            }
-            db.setTransactionSuccessful()
-        } finally {
-            db.endTransaction()
-        }
+    override fun replaceAll(entries: List<AlarmEntry>): Boolean {
+        if (entries.isEmpty()) return true
+        return try {
+            val db = dbHelper.writableDatabase
+            db.beginTransaction()
+            try {
+                for (entry in entries) {
+                    val count = db.update(
+                        AlarmDatabaseHelper.TABLE_ALARMS,
+                        entry.toContentValues(),
+                        "${AlarmDatabaseHelper.COL_ID} = ?",
+                        arrayOf(entry.id.toString())
+                    )
+                    // Returning before setTransactionSuccessful rolls back the entire batch.
+                    if (count != 1) return false
+                }
+                db.setTransactionSuccessful()
+            } finally { db.endTransaction() }
+            true
+        } catch (_: SQLiteException) { false }
     }
 
     private fun AlarmEntry.toContentValues(): ContentValues = ContentValues().apply {
@@ -107,6 +114,8 @@ internal class SqliteAlarmRepository(context: Context) : AlarmRepository {
         )
         put(AlarmDatabaseHelper.COL_NEXT_TRIGGER_UTC, nextTriggerUtc)
         put(AlarmDatabaseHelper.COL_SNOOZE_UNTIL_UTC, snoozeUntilUtc)
+        put(AlarmDatabaseHelper.COL_SNOOZE_ELAPSED, snoozeElapsedDeadline)
+        put(AlarmDatabaseHelper.COL_SNOOZE_BOOT, snoozeBootCount)
     }
 
     private fun Cursor.toAlarmEntry(): AlarmEntry {
@@ -123,7 +132,9 @@ internal class SqliteAlarmRepository(context: Context) : AlarmRepository {
             gentleWake = getInt(getColumnIndexOrThrow(AlarmDatabaseHelper.COL_GENTLE_WAKE)) != 0,
             snoozeMinutes = getInt(getColumnIndexOrThrow(AlarmDatabaseHelper.COL_SNOOZE_MINUTES)),
             nextTriggerUtc = getLong(getColumnIndexOrThrow(AlarmDatabaseHelper.COL_NEXT_TRIGGER_UTC)),
-            snoozeUntilUtc = getLong(getColumnIndexOrThrow(AlarmDatabaseHelper.COL_SNOOZE_UNTIL_UTC))
+            snoozeUntilUtc = getLong(getColumnIndexOrThrow(AlarmDatabaseHelper.COL_SNOOZE_UNTIL_UTC)),
+            snoozeElapsedDeadline = getLong(getColumnIndexOrThrow(AlarmDatabaseHelper.COL_SNOOZE_ELAPSED)),
+            snoozeBootCount = getInt(getColumnIndexOrThrow(AlarmDatabaseHelper.COL_SNOOZE_BOOT))
         )
     }
 }

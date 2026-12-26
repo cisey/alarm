@@ -8,11 +8,9 @@ import android.content.Intent
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != AlarmCoordinator.ACTION_ALARM_TRIGGER) return
-        AlarmWakeLock.acquire(context)
-        val triggered = AlarmSystem.coordinator(context)
-            .onAlarmTriggered(intent.action, intent.data?.lastPathSegment)
-        if (!triggered) {
-            AlarmWakeLock.release()
-        }
+        // Android holds the receiver's dispatch wake lock; the foreground service
+        // acquires its own handoff lock. A rejected/stale broadcast must not release
+        // another active alarm session's lock.
+        AlarmSystem.coordinator(context).onAlarmTriggered(intent.action, intent.data?.lastPathSegment)
     }
 }

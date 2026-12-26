@@ -1,10 +1,14 @@
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/alertRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:gravity="center"
-    android:orientation="vertical"
-    android:padding="28dp">
+    android:fillViewport="true">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="20dp">
 
     <TextClock
         android:id="@+id/alertClock"
@@ -22,6 +26,8 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
         android:accessibilityLiveRegion="polite"
+        android:maxLines="3"
+        android:ellipsize="end"
         android:gravity="center"
         android:text="@string/alarm_ringing_title"
         android:textColor="#FFFFFF"
@@ -42,7 +48,7 @@
         android:id="@+id/snoozeButton"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="40dp"
+        android:layout_marginTop="16dp"
         android:minHeight="60dp"
         android:text="@string/snooze"
         android:textAllCaps="false"
@@ -59,3 +65,4 @@
         android:textSize="20sp"
         android:textStyle="bold" />
 </LinearLayout>
+</ScrollView>

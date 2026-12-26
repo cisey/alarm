@@ -13,6 +13,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
+import android.provider.Settings
 import java.util.UUID
 
 /**
@@ -24,8 +26,21 @@ internal object AlarmSystem {
     private const val KEY_TOKEN = "scheduled_token"
     private const val KEY_DUE_UTC = "scheduled_due_utc"
     private const val KEY_RINGING_ID = "ringing_alarm_id"
+    private const val KEY_RINGING_IDS = "ringing_alarm_ids"
+    private const val KEY_RINGING_SESSION = "ringing_session"
+    private const val KEY_PENDING_TOKEN = "pending_token"
+    private const val KEY_PENDING_DUE = "pending_due_utc"
+    private const val KEY_PLAN_FAILED = "plan_failed"
     private const val MISSED_NOTIFICATION_BASE_ID = 2000
     private val COORDINATOR_LOCK = Any()
+    @Volatile private var liveRingingToken: String? = null
+
+    /** True only if no newer handoff owns the process-wide wake lock. */
+    fun clearRingingSession(token: String?): Boolean = synchronized(COORDINATOR_LOCK) {
+        if (liveRingingToken != null && liveRingingToken != token) return false
+        liveRingingToken = null
+        true
+    }
 
     fun coordinator(context: Context): AlarmCoordinator {
         val appContext = context.applicationContext
@@ -38,7 +53,13 @@ internal object AlarmSystem {
             override fun read(): SchedulerState = SchedulerState(
                 scheduledToken = prefs.getString(KEY_TOKEN, null),
                 scheduledDueUtc = prefs.getLong(KEY_DUE_UTC, 0L),
-                ringingAlarmId = prefs.getLong(KEY_RINGING_ID, 0L)
+                ringingAlarmId = prefs.getLong(KEY_RINGING_ID, 0L),
+                ringingAlarmIds = prefs.getString(KEY_RINGING_IDS, "").orEmpty().split(',')
+                    .mapNotNull { it.toLongOrNull()?.takeIf { id -> id > 0L } },
+                ringingSessionToken = prefs.getString(KEY_RINGING_SESSION, null),
+                pendingToken = prefs.getString(KEY_PENDING_TOKEN, null),
+                pendingDueUtc = prefs.getLong(KEY_PENDING_DUE, 0L),
+                planFailed = prefs.getBoolean(KEY_PLAN_FAILED, false)
             )
 
             // Synchronous commit() is required before releasing BroadcastReceiver wake lock
@@ -47,9 +68,14 @@ internal object AlarmSystem {
             override fun save(state: SchedulerState): Boolean = prefs.edit()
                 .apply {
                     if (state.scheduledToken == null) remove(KEY_TOKEN) else putString(KEY_TOKEN, state.scheduledToken)
+                    if (state.pendingToken == null) remove(KEY_PENDING_TOKEN) else putString(KEY_PENDING_TOKEN, state.pendingToken)
+                    if (state.ringingSessionToken == null) remove(KEY_RINGING_SESSION) else putString(KEY_RINGING_SESSION, state.ringingSessionToken)
                 }
                 .putLong(KEY_DUE_UTC, state.scheduledDueUtc)
                 .putLong(KEY_RINGING_ID, state.ringingAlarmId)
+                .putString(KEY_RINGING_IDS, state.ringingAlarmIds.joinToString(","))
+                .putLong(KEY_PENDING_DUE, state.pendingDueUtc)
+                .putBoolean(KEY_PLAN_FAILED, state.planFailed)
                 .commit()
         }
 
@@ -88,19 +114,28 @@ internal object AlarmSystem {
                 }
             }
 
-            override fun startRinging(alarm: AlarmEntry): Boolean =
-                AlarmRingingService.startRinging(
+            override fun startRinging(alarm: AlarmEntry, sessionToken: String, memberCount: Int): Boolean {
+                liveRingingToken = sessionToken
+                val started = AlarmRingingService.startRinging(
                     context = appContext,
                     alarmId = alarm.id,
                     label = alarm.label,
                     ringtoneUri = alarm.ringtoneUri,
                     vibrate = alarm.vibrate,
                     gentleWake = alarm.gentleWake,
-                    snoozeMinutes = alarm.snoozeMinutes
+                    snoozeMinutes = alarm.snoozeMinutes,
+                    sessionToken = sessionToken,
+                    memberCount = memberCount
                 )
+                if (!started) clearRingingSession(sessionToken)
+                return started
+            }
+
+            override fun ownsRingingSession(token: String): Boolean = liveRingingToken == token
 
             override fun stopRinging() {
-                AlarmRingingService.dismiss(appContext)
+                liveRingingToken = null
+                appContext.stopService(Intent(appContext, AlarmRingingService::class.java))
             }
 
             override fun notifyMissedAlarms(missed: List<AlarmEntry>) {
@@ -114,7 +149,12 @@ internal object AlarmSystem {
             gateway = gateway,
             nowMillis = System::currentTimeMillis,
             nextToken = { UUID.randomUUID().toString() },
-            lock = COORDINATOR_LOCK
+            lock = COORDINATOR_LOCK,
+            elapsedMillis = SystemClock::elapsedRealtime,
+            bootCount = {
+                if (Build.VERSION.SDK_INT >= 24) Settings.Global.getInt(appContext.contentResolver, Settings.Global.BOOT_COUNT, -1)
+                else -1
+            }
         )
     }
 
@@ -142,6 +182,14 @@ internal object AlarmSystem {
         }
         return Build.VERSION.SDK_INT < 26 ||
             notifications.getNotificationChannel(AlarmRingingService.CHANNEL_RINGING)?.importance != NotificationManager.IMPORTANCE_NONE
+    }
+
+    /** Missing channel is not a failure: it is created at the first ring. */
+    fun ringingChannelLow(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < 26) return false
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return false
+        val importance = manager.getNotificationChannel(AlarmRingingService.CHANNEL_RINGING)?.importance ?: return false
+        return importance in 1 until NotificationManager.IMPORTANCE_HIGH
     }
 
     // Executed only on Android 6.0 (API 23), where NotificationManager.areNotificationsEnabled()
@@ -211,7 +259,8 @@ internal object AlarmSystem {
             }
             try {
                 notifications.notify(
-                    MISSED_NOTIFICATION_BASE_ID + (alarm.id.toInt() and 0x3FF),
+                    "missed-alarm-${alarm.id}",
+                    MISSED_NOTIFICATION_BASE_ID,
                     builder
                         .setSmallIcon(R.drawable.ic_alarm)
                         .setContentTitle(context.getString(R.string.alarm_missed_title))

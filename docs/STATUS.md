@@ -1,3 +1,7 @@
+# Durum – 1.0.1-qa denetim adayı
+
+[Denetim düzeltmeleri](AUDIT_FIXES.md) yeni adayın durumudur. Aşağıdaki aşama 1–4 CI ölçüleri tarihsel 1.0.0-qa sürümüne aittir; yeni adayın kendi CI paket raporu geçerlidir.
+
 # Durum — Aşama 1–4 Tamamlandı (Cihaz QA ve Onay Bekleniyor)
 
 ## Teknik Kırmızı Çizgi Kontrolü

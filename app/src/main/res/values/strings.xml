@@ -88,4 +88,12 @@
     <string name="settings_unavailable">Bu ayar açılamadı. Sistem uygulama ayarlarından kontrol edin.</string>
     <string name="am_label">ÖÖ</string>
     <string name="pm_label">ÖS</string>
+    <string name="alarm_save_failed">Kayıt işlemi başarısız. Lütfen tekrar deneyin.</string>
+    <string name="alarm_saved_schedule_failed">Alarm kaydedildi ancak sistem planı kurulamadı. Tekrar deneyin.</string>
+    <string name="next_alarm_schedule_failed">Alarm kurulamıyor (%1$s)</string>
+    <string name="retry_schedule">Alarmı tekrar kur</string>
+    <string name="open_high_importance">Alarm bildirim önemini yükselt</string>
+    <string name="snooze_all">Tümünü ertele</string>
+    <string name="ringing_action_failed">İşlem tamamlanamadı. Tekrar deneyin.</string>
+    <string name="audio_warning">Ses oynatma sorunlu olabilir. Ses ayarını kontrol edin.</string>
 </resources>

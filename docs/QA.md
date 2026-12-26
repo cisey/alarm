@@ -1,6 +1,6 @@
-# Nihai Gerçek Telefon QA Listesi (Sürüm `1.0.0-qa`)
+# Denetim sonrası gerçek telefon QA listesi (Sürüm `1.0.1-qa`)
 
-[Doğrulanmış yeşil final QA arşivi](https://github.com/cisey/alarm/actions/runs/51537643708/artifacts/17748201441) içindeki `alarm-qa.apk` dosyasını kur. Eski QA sürümü farklı CI imzasıyla kuruluysa kaldırıp yeniden kur.
+Bu PR'ın [başarılı CI çalışmasından](https://github.com/cisey/alarm/actions/workflows/qa.yml) `alarm-qa` ZIP'i al; kendi `build-report.txt` içindeki Git tree ve APK SHA-256 değerini kaydet. Eski imza farklıysa kaldırmak veri siler; gerçek veri bulunan cihazda kaldırma yapmadan önce aynı imzalı yükseltme paketi veya ayrı test cihazı gerekir.
 
 | No | Senaryo | Beklenen | Sonuç |
 |---|---|---|---|
@@ -22,6 +22,15 @@
 | 16 | Arka arkaya / aynı dakika iki alarm | Aynı dakikaya iki farklı etiketli alarm (örn. `A` ve `B`) kurulduğunda birlikte tetiklenir ve `A • B` başlığıyla çalar | Bekliyor |
 | 17 | Ekran döndürme (düzenleme ekranı) | Yeni/mevcut alarm düzenlenirken etiket, gün seçimi, ses ve anahtar değişiklikleri ekran döndürülünce kaybolmaz | Bekliyor |
 | 18 | TalkBack ve dokunma hedefleri | Tüm düğme/Switch/gün çiplerinde en az 48dp dokunma alanı (kartın tüm sol/üst/alt alanı dahil) ve anlaşılır sesli etiket okunur | Bekliyor |
+
+| 19 | Aynı dakikada sessiz/titreşimli + sesli, iki ekleme sırası | Her ikisi de oturumda, sesli zil duyulmalı ve titreşim çalışmalı; tümünü ertele iki kaydı kendi 5/15 dk süresiyle kurmalı | Bekliyor |
+| 20 | Bir dakika ara ile iki alarm, eski bildirim aksiyonu | İkinci oturumu eski durdur/ertele aksiyonu susturmamalı; etiketler, kimlikler korunmalı | Bekliyor |
+| 21 | Öne/geriye sistem saati atlaması, erteleme aktif | Aynı açılışta monoton kalan süre korunmalı; reboot'ta UTC yedek süre kullanılmalı, eski tek sefer ertesi güne kaymamalı | Bekliyor |
+| 22 | Alarm planı reddi / kayıt hatası | Kayıt/plan ayrı: başarısız plan başarı gibi gösterilmemeli, önceki plan mümkünse geçerli, tekrar kur düğmesi kullanılabilir | Bekliyor (sentetik hata testleri ayrı) |
+| 23 | Alarm kanalını LOW yap | Düşük önem uyarısı ve kanal ayarına bağlantı görülmeli; kapalı kanal ve tam ekran izni ayrı | Bekliyor |
+| 24 | Ulaşılamayan/yavaş zil sesi sağlayıcısı | Titreşim ve kontrol gecikmemeli, 3 sn sonra yerleşik yedek denenmeli, durdurulan ses sonradan başlamamalı | Bekliyor |
+| 25 | 4 uzun başlık, 200% font, yatay/dar ekran | Durdur ve ertele düğmelerine kaydırma ile erişilmeli; gün çipleri iki satırda en az 48dp | Bekliyor |
+| 26 | Aynı imzayla 1.0.0-qa → 1.0.1-qa yükseltme | Alarm kayıtları korunmalı; SQLite v1 → v2 geçişi, erteleme alanları ve reboot doğru | Bekliyor |
 
 Her denemede cihaz markası/modeli, Android sürümü ve gözlenen sonucu kaydet. Android 6–13 cihazlarda uygulanamayan izin adımlarını N/A olarak işaretle.
 

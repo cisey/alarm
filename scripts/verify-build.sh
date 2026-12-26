@@ -5,6 +5,8 @@ aab=app/build/outputs/bundle/release/app-release.aab
 tools="${ANDROID_HOME:?ANDROID_HOME gerekli}/build-tools/36.0.0"
 mkdir -p qa-output
 {
+  echo "Build commit: $(git rev-parse HEAD)"
+  echo "Build tree: $(git rev-parse HEAD^{tree})"
   echo "APK size: $(wc -c < "$apk") bytes"
   echo "AAB size: $(wc -c < "$aab") bytes"
   for f in "$apk" "$aab"; do

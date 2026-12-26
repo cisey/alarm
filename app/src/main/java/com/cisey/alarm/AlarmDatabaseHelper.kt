@@ -29,7 +29,9 @@ internal class AlarmDatabaseHelper private constructor(context: Context) : SQLit
                 $COL_GENTLE_WAKE INTEGER NOT NULL DEFAULT 1,
                 $COL_SNOOZE_MINUTES INTEGER NOT NULL DEFAULT 10,
                 $COL_NEXT_TRIGGER_UTC INTEGER NOT NULL DEFAULT 0,
-                $COL_SNOOZE_UNTIL_UTC INTEGER NOT NULL DEFAULT 0
+                $COL_SNOOZE_UNTIL_UTC INTEGER NOT NULL DEFAULT 0,
+                $COL_SNOOZE_ELAPSED INTEGER NOT NULL DEFAULT 0,
+                $COL_SNOOZE_BOOT INTEGER NOT NULL DEFAULT -1
             )
             """.trimIndent()
         )
@@ -39,7 +41,10 @@ internal class AlarmDatabaseHelper private constructor(context: Context) : SQLit
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Schema version 1; add explicit migrations here when schema changes.
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE $TABLE_ALARMS ADD COLUMN $COL_SNOOZE_ELAPSED INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE $TABLE_ALARMS ADD COLUMN $COL_SNOOZE_BOOT INTEGER NOT NULL DEFAULT -1")
+        }
     }
 
     companion object {
@@ -54,7 +59,7 @@ internal class AlarmDatabaseHelper private constructor(context: Context) : SQLit
             }
 
         const val DATABASE_NAME = "alarms.db"
-        const val DATABASE_VERSION = 1
+        const val DATABASE_VERSION = 2
         const val TABLE_ALARMS = "alarms"
         const val COL_ID = "_id"
         const val COL_HOUR = "hour"
@@ -68,5 +73,7 @@ internal class AlarmDatabaseHelper private constructor(context: Context) : SQLit
         const val COL_SNOOZE_MINUTES = "snooze_minutes"
         const val COL_NEXT_TRIGGER_UTC = "next_trigger_utc"
         const val COL_SNOOZE_UNTIL_UTC = "snooze_until_utc"
+        const val COL_SNOOZE_ELAPSED = "snooze_elapsed_deadline"
+        const val COL_SNOOZE_BOOT = "snooze_boot_count"
     }
 }

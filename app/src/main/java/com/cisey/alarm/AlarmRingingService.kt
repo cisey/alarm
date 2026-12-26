@@ -13,6 +13,8 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.net.Uri
+import android.widget.Toast
 
 /**
  * Foreground mediaPlayback service that holds the ringing alarm lifecycle, plays USAGE_ALARM audio
@@ -23,14 +25,18 @@ class AlarmRingingService : Service() {
     private lateinit var notifications: NotificationManager
     private lateinit var klaxon: AlarmKlaxon
     private val handler = Handler(Looper.getMainLooper())
+    private var ownedSessionToken: String? = null
 
     private val autoSilenceRunnable = Runnable {
         val current = RingingStateRegistry.current
         if (current != null) {
-            postMissedNotification(current.label)
+            val coordinator = AlarmSystem.coordinator(this)
+            if (coordinator.isRingingSession(current.sessionToken)) {
+                coordinator.dismissRinging(current.sessionToken, notifyStopService = false)
+                postMissedNotification(current.label)
+                stopRinging()
+            }
         }
-        AlarmSystem.coordinator(this).dismissRinging(notifyStopService = false)
-        stopRinging()
     }
 
     override fun onCreate() {
@@ -42,42 +48,59 @@ class AlarmRingingService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val coordinator = AlarmSystem.coordinator(this)
+        val token = intent?.getStringExtra(EXTRA_SESSION)
         when (intent?.action) {
-            ACTION_DISMISS -> {
-                AlarmSystem.coordinator(this).dismissRinging(notifyStopService = false)
-                stopRinging()
-                return START_NOT_STICKY
-            }
-            ACTION_SNOOZE -> {
-                val alarmId = intent.getLongExtra(EXTRA_ALARM_ID, 0L)
-                val minutes = intent.getIntExtra(EXTRA_SNOOZE_MINUTES, AlarmEntry.DEFAULT_SNOOZE_MINUTES)
-                AlarmSystem.coordinator(this).snoozeRinging(alarmId, minutes, notifyStopService = false)
-                stopRinging()
-                return START_NOT_STICKY
+            ACTION_DISMISS, ACTION_SNOOZE -> {
+                // A delayed PendingIntent from any earlier session must be inert.
+                if (token != null && RingingStateRegistry.current?.sessionToken == token && coordinator.isRingingSession(token)) {
+                    val success = if (intent.action == ACTION_DISMISS) coordinator.dismissRinging(token, notifyStopService = false)
+                        else coordinator.snoozeRinging(token, notifyStopService = false)
+                    if (success) stopRinging()
+                    else RingingStateRegistry.current?.let { info ->
+                        try {
+                            notifications.notify(RINGING_NOTIFICATION_ID, buildRingingNotification(info, actionFailed = true))
+                        } catch (_: SecurityException) { /* Permission revoked. */ }
+                        Toast.makeText(this, R.string.ringing_action_failed, Toast.LENGTH_LONG).show()
+                    }
+                } else if (RingingStateRegistry.current == null) {
+                    stopSelfResult(startId)
+                }
             }
             ACTION_START -> {
-                val alarmId = intent.getLongExtra(EXTRA_ALARM_ID, 0L)
-                val label = intent.getStringExtra(EXTRA_LABEL).orEmpty()
-                val ringtoneUri = intent.getStringExtra(EXTRA_RINGTONE_URI)
-                val vibrate = intent.getBooleanExtra(EXTRA_VIBRATE, true)
-                val gentleWake = intent.getBooleanExtra(EXTRA_GENTLE_WAKE, true)
-                val snoozeMinutes = intent.getIntExtra(EXTRA_SNOOZE_MINUTES, AlarmEntry.DEFAULT_SNOOZE_MINUTES)
-                startRinging(alarmId, label, ringtoneUri, vibrate, gentleWake, snoozeMinutes)
-                return START_NOT_STICKY
+                if (token != null && coordinator.isRingingSession(token)) {
+                    val alarmId = intent.getLongExtra(EXTRA_ALARM_ID, 0L)
+                    val label = intent.getStringExtra(EXTRA_LABEL).orEmpty()
+                    val ringtoneUri = intent.getStringExtra(EXTRA_RINGTONE_URI)
+                    val vibrate = intent.getBooleanExtra(EXTRA_VIBRATE, true)
+                    val gentleWake = intent.getBooleanExtra(EXTRA_GENTLE_WAKE, true)
+                    val snoozeMinutes = intent.getIntExtra(EXTRA_SNOOZE_MINUTES, AlarmEntry.DEFAULT_SNOOZE_MINUTES)
+                    val count = intent.getIntExtra(EXTRA_MEMBER_COUNT, 1)
+                    try {
+                        startRinging(alarmId, label, ringtoneUri, vibrate, gentleWake, snoozeMinutes, token, count)
+                    } catch (_: SecurityException) {
+                        coordinator.dismissRinging(token, notifyStopService = false)
+                        postMissedNotification(label)
+                        stopRinging()
+                    } catch (_: IllegalStateException) {
+                        coordinator.dismissRinging(token, notifyStopService = false)
+                        postMissedNotification(label)
+                        stopRinging()
+                    }
+                } else if (RingingStateRegistry.current == null) {
+                    stopSelfResult(startId)
+                }
             }
-            else -> {
-                AlarmSystem.coordinator(this).dismissRinging(notifyStopService = false)
-                stopRinging()
-                return START_NOT_STICKY
-            }
+            else -> if (RingingStateRegistry.current == null) stopSelfResult(startId)
         }
+        return START_NOT_STICKY
     }
 
     override fun onDestroy() {
         handler.removeCallbacks(autoSilenceRunnable)
         klaxon.stop()
-        RingingStateRegistry.update(null)
-        AlarmWakeLock.release()
+        if (RingingStateRegistry.current?.sessionToken == ownedSessionToken) RingingStateRegistry.update(null)
+        if (AlarmSystem.clearRingingSession(ownedSessionToken)) AlarmWakeLock.release()
         super.onDestroy()
     }
 
@@ -87,11 +110,14 @@ class AlarmRingingService : Service() {
         ringtoneUri: String?,
         vibrate: Boolean,
         gentleWake: Boolean,
-        snoozeMinutes: Int
+        snoozeMinutes: Int,
+        sessionToken: String,
+        memberCount: Int
     ) {
+        ownedSessionToken = sessionToken
         AlarmWakeLock.acquire(this)
         ensureChannels()
-        val info = ActiveRingInfo(alarmId, label, snoozeMinutes, gentleWake, vibrate)
+        val info = ActiveRingInfo(alarmId, label, snoozeMinutes, gentleWake, vibrate, sessionToken, memberCount)
         RingingStateRegistry.update(info)
 
         val notification = buildRingingNotification(info)
@@ -106,22 +132,30 @@ class AlarmRingingService : Service() {
             startForeground(RINGING_NOTIFICATION_ID, notification)
         }
 
-        klaxon.start(ringtoneUri = ringtoneUri, vibrate = vibrate, gentleWake = gentleWake)
         handler.removeCallbacks(autoSilenceRunnable)
         handler.postDelayed(autoSilenceRunnable, AlarmWakeLock.MAX_RING_MILLIS)
+        klaxon.start(ringtoneUri = ringtoneUri, vibrate = vibrate, gentleWake = gentleWake,
+            onAudioWarning = {
+                if (RingingStateRegistry.current?.sessionToken == sessionToken) {
+                    try {
+                        notifications.notify(RINGING_NOTIFICATION_ID, buildRingingNotification(info, audioWarning = true))
+                    } catch (_: SecurityException) { /* Permission revoked. */ }
+                }
+            })
     }
 
     private fun stopRinging() {
         handler.removeCallbacks(autoSilenceRunnable)
         klaxon.stop()
-        RingingStateRegistry.update(null)
+        if (RingingStateRegistry.current?.sessionToken == ownedSessionToken) RingingStateRegistry.update(null)
+        val releaseLock = AlarmSystem.clearRingingSession(ownedSessionToken)
         if (Build.VERSION.SDK_INT >= 24) {
             stopForeground(STOP_FOREGROUND_REMOVE)
         } else {
             @Suppress("DEPRECATION")
             stopForeground(true)
         }
-        AlarmWakeLock.release()
+        if (releaseLock) AlarmWakeLock.release()
         stopSelf()
     }
 
@@ -153,7 +187,7 @@ class AlarmRingingService : Service() {
     }
 
     @Suppress("DEPRECATION") // Non-channel Notification.Builder + priority required on API 23–25.
-    private fun buildRingingNotification(info: ActiveRingInfo): Notification {
+    private fun buildRingingNotification(info: ActiveRingInfo, audioWarning: Boolean = false, actionFailed: Boolean = false): Notification {
         val alertIntent = Intent(this, AlarmAlertActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION)
         val fullScreenPi = PendingIntent.getActivity(
@@ -165,20 +199,21 @@ class AlarmRingingService : Service() {
         val dismissPi = PendingIntent.getService(
             this,
             REQ_DISMISS,
-            Intent(this, AlarmRingingService::class.java).setAction(ACTION_DISMISS),
+            ringActionIntent(this, ACTION_DISMISS, info.sessionToken),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val snoozePi = PendingIntent.getService(
             this,
             REQ_SNOOZE,
-            Intent(this, AlarmRingingService::class.java)
-                .setAction(ACTION_SNOOZE)
-                .putExtra(EXTRA_ALARM_ID, info.alarmId)
-                .putExtra(EXTRA_SNOOZE_MINUTES, info.snoozeMinutes),
+            ringActionIntent(this, ACTION_SNOOZE, info.sessionToken),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val title = if (info.label.isNotBlank()) info.label else getString(R.string.alarm_ringing_title)
-        val body = if (info.gentleWake) {
+        val body = if (actionFailed) {
+            getString(R.string.ringing_action_failed)
+        } else if (audioWarning) {
+            getString(R.string.audio_warning)
+        } else if (info.gentleWake) {
             getString(R.string.alarm_ringing_gentle_body)
         } else {
             getString(R.string.alarm_ringing_body)
@@ -190,7 +225,7 @@ class AlarmRingingService : Service() {
         }
         val snoozeAction = Notification.Action.Builder(
             Icon.createWithResource(this, R.drawable.ic_alarm),
-            getString(R.string.snooze_minutes, info.snoozeMinutes),
+            if (info.memberCount > 1) getString(R.string.snooze_all) else getString(R.string.snooze_minutes, info.snoozeMinutes),
             snoozePi
         ).build()
         val dismissAction = Notification.Action.Builder(
@@ -261,6 +296,8 @@ class AlarmRingingService : Service() {
         private const val EXTRA_VIBRATE = "vibrate"
         private const val EXTRA_GENTLE_WAKE = "gentle_wake"
         private const val EXTRA_SNOOZE_MINUTES = "snooze_minutes"
+        private const val EXTRA_SESSION = "ring_session"
+        private const val EXTRA_MEMBER_COUNT = "member_count"
         private const val RINGING_NOTIFICATION_ID = 1001
         private const val MISSED_NOTIFICATION_ID = 1002
         private const val REQ_FULL_SCREEN = 201
@@ -275,7 +312,9 @@ class AlarmRingingService : Service() {
             ringtoneUri: String?,
             vibrate: Boolean,
             gentleWake: Boolean,
-            snoozeMinutes: Int = AlarmEntry.DEFAULT_SNOOZE_MINUTES
+            snoozeMinutes: Int = AlarmEntry.DEFAULT_SNOOZE_MINUTES,
+            sessionToken: String,
+            memberCount: Int
         ): Boolean {
             AlarmWakeLock.acquire(context)
             val intent = Intent(context, AlarmRingingService::class.java)
@@ -286,6 +325,8 @@ class AlarmRingingService : Service() {
                 .putExtra(EXTRA_VIBRATE, vibrate)
                 .putExtra(EXTRA_GENTLE_WAKE, gentleWake)
                 .putExtra(EXTRA_SNOOZE_MINUTES, snoozeMinutes)
+                .putExtra(EXTRA_SESSION, sessionToken)
+                .putExtra(EXTRA_MEMBER_COUNT, memberCount)
             return try {
                 if (Build.VERSION.SDK_INT >= 26) {
                     context.startForegroundService(intent)
@@ -302,24 +343,24 @@ class AlarmRingingService : Service() {
             }
         }
 
-        fun dismiss(context: Context) {
-            val intent = Intent(context, AlarmRingingService::class.java).setAction(ACTION_DISMISS)
-            try {
-                context.startService(intent)
-            } catch (_: IllegalStateException) {
-                context.stopService(Intent(context, AlarmRingingService::class.java))
+        private fun ringActionIntent(context: Context, action: String, sessionToken: String): Intent =
+            Intent(context, AlarmRingingService::class.java)
+                .setAction(action)
+                .setData(Uri.Builder().scheme("alarmqa").authority("ring").appendPath(sessionToken).appendPath(action).build())
+                .putExtra(EXTRA_SESSION, sessionToken)
+
+        fun dismiss(context: Context, sessionToken: String?) {
+            if (sessionToken == null) return
+            // Match under the coordinator lock before stopping the active service.
+            if (!AlarmSystem.coordinator(context).dismissRinging(sessionToken)) {
+                Toast.makeText(context, R.string.ringing_action_failed, Toast.LENGTH_LONG).show()
             }
         }
 
-        fun snooze(context: Context, alarmId: Long, snoozeMinutes: Int) {
-            val intent = Intent(context, AlarmRingingService::class.java)
-                .setAction(ACTION_SNOOZE)
-                .putExtra(EXTRA_ALARM_ID, alarmId)
-                .putExtra(EXTRA_SNOOZE_MINUTES, snoozeMinutes)
-            try {
-                context.startService(intent)
-            } catch (_: IllegalStateException) {
-                AlarmSystem.coordinator(context).snoozeRinging(alarmId, snoozeMinutes)
+        fun snooze(context: Context, sessionToken: String?) {
+            if (sessionToken == null) return
+            if (!AlarmSystem.coordinator(context).snoozeRinging(sessionToken)) {
+                Toast.makeText(context, R.string.ringing_action_failed, Toast.LENGTH_LONG).show()
             }
         }
     }

@@ -139,7 +139,10 @@ class AlarmEditActivity : Activity() {
         binding.deleteAlarmButton.setOnClickListener {
             stopPreview()
             if (editingId > 0L) {
-                coordinator.delete(editingId)
+                if (!coordinator.delete(editingId)) {
+                    Toast.makeText(this, R.string.alarm_save_failed, Toast.LENGTH_LONG).show()
+                    return@setOnClickListener
+                }
             }
             finish()
         }
@@ -266,7 +269,8 @@ class AlarmEditActivity : Activity() {
             ringtoneUri = selectedRingtoneUri,
             vibrate = false,
             gentleWake = false,
-            withVibration = false
+            withVibration = false,
+            onAudioWarning = { Toast.makeText(this, R.string.audio_warning, Toast.LENGTH_LONG).show() }
         )
         binding.previewRingtoneButton.text = getString(R.string.ringtone_preview_stop)
     }
@@ -294,11 +298,20 @@ class AlarmEditActivity : Activity() {
             gentleWake = binding.gentleWakeSwitch.isChecked,
             snoozeMinutes = snoozeMinutes
         )
-        val saved = coordinator.saveAndSchedule(entry)
+        val result = coordinator.saveAndSchedule(entry)
+        val saved = result.alarm
+        if (saved == null) {
+            Toast.makeText(this, R.string.alarm_save_failed, Toast.LENGTH_LONG).show()
+            return
+        }
+        // Keep the same record id if the user retries after a scheduling failure.
+        editingId = saved.id
         val (message, duration) = if (!saved.enabled || saved.nextTriggerUtc <= 0L) {
             getString(R.string.alarm_saved_disabled) to Toast.LENGTH_SHORT
-        } else if (!AlarmSystem.canScheduleExactAlarms(this)) {
+        } else if (result.schedule == ScheduleOutcome.PERMISSION_REQUIRED) {
             getString(R.string.alarm_saved_needs_exact_permission) to Toast.LENGTH_LONG
+        } else if (result.schedule != ScheduleOutcome.ARMED) {
+            getString(R.string.alarm_saved_schedule_failed) to Toast.LENGTH_LONG
         } else {
             val parts = NextAlarmFormatter.computeCountdown(saved.nextTriggerUtc, System.currentTimeMillis())
             val countdown = when {
